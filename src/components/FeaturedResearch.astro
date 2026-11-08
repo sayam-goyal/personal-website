@@ -1,0 +1,40 @@
+---
+import { Image } from 'astro:assets';
+import diagram from '../assets/scratchpad-thinking.png';
+const paperUrl = 'https://openreview.net/forum?id=EV30qkZXrR';
+---
+<section class="section research" aria-labelledby="research-title">
+  <h2 id="research-title">Research</h2>
+  <article aria-labelledby="scratchpad-title">
+    <h3 id="scratchpad-title"><a href={paperUrl} target="_blank" rel="noopener noreferrer">Scratchpad Thinking</a></h3>
+    <p class="research-meta">First Author · Spotlight · NeurIPS 2025 @ MechInterp</p>
+    <p class="research-note">Cited by <strong>Google DeepMind</strong> and <strong>MIT</strong> researchers. Presented <strong>in person</strong> at NeurIPS 2025.</p>
+    <p class="research-description">How do language models reason without writing out their thoughts? We studied CODI, a latent reasoning model, and found an alternating cycle: even steps store numerical information, while odd steps perform computations.</p>
+    <figure>
+      <a class="research-figure" href={diagram.src} target="_blank" rel="noopener noreferrer" aria-label="View the scratchpad-computation cycle diagram at full size">
+        <Image src={diagram} alt="CODI’s latent reasoning cycle: solid computation blocks alternate with dashed scratchpad blocks before answer generation." widths={[640, 1280, 2412]} sizes="(max-width: 688px) calc(100vw - 56px), 632px" format="webp" loading="lazy" />
+      </a>
+      <figcaption>The scratchpad-computation cycle. <a href={diagram.src} target="_blank" rel="noopener noreferrer">Full-size diagram ↗</a></figcaption>
+    </figure>
+    <div class="research-links">
+      <a href={paperUrl} target="_blank" rel="noopener noreferrer">Read paper ↗</a>
+      <a href="https://github.com/sayam-goyal/Scratchpad-Thinking" target="_blank" rel="noopener noreferrer">Code &amp; experiments ↗</a>
+    </div>
+  </article>
+</section>
+
+<style>
+  article { margin-top: 18px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .research-meta { margin-top: 12px; color: var(--accent); font-size: 15px; font-weight: 600; line-height: 1.6; }
+  h3 { font-size: 21px; font-weight: 600; line-height: 1.4; letter-spacing: -.3px; }
+  h3 a { color: var(--ink); text-decoration: none; }
+  h3 a:hover { text-decoration: underline; }
+  .research-description { margin-top: 16px; color: var(--muted); font-size: 14px; }
+  figure { margin: 20px 0 16px; }
+  .research-figure { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 12px; }
+  .research-figure img { display: block; width: 100%; height: auto; }
+  figcaption { margin-top: 7px; color: var(--muted); font-size: 11px; }
+  figcaption a { white-space: nowrap; }
+  .research-note { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .research-links { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 16px; font-size: 13px; }
+</style>
