@@ -1,0 +1,349 @@
+---
+import { Image } from 'astro:assets';
+import ExternalLink from './ExternalLink.astro';
+import streetFighter from '../assets/autobranch-street-fighter.webp';
+import graph from '../assets/autobranch-graph.png';
+import rocket from '../assets/autobranch-rocket-league.webp';
+import tetris from '../assets/autobranch-tetris.webp';
+import { autobranch as project } from '../config';
+
+interface Props {
+  expanded?: boolean;
+}
+const { expanded = false } = Astro.props;
+const games = [
+  {
+    name: 'Street Fighter III',
+    tab: 'Street Fighter',
+    url: project.clips.streetFighter,
+    image: streetFighter,
+    preview: '/replays/street-fighter.webp',
+    result: '79% win rate against the level 8 CPU',
+    articleResult: 'Our post-trained model won most matches against the hardest CPU opponent.',
+  },
+  {
+    name: 'Rocket League',
+    url: project.clips.rocketLeague,
+    image: rocket,
+    preview: '/replays/rocket.webp',
+    result: 'Roughly Platinum after 6 hours on $30 of compute',
+    articleResult: 'Our bot reached roughly Platinum level on $30 of compute.',
+  },
+  {
+    name: 'Tetris',
+    url: project.clips.tetris,
+    image: tetris,
+    preview: '/replays/tetris.webp',
+    result: 'Up to 258 placements per second',
+    articleResult: 'Our policy placed pieces fast enough to overwhelm opponents in battle mode.',
+  },
+];
+const description =
+  'a reinforcement learning framework that trains stronger models with less time and compute. AI agents monitor training for failures like reward hacking, evaluate alternative reward functions in parallel from shared checkpoints, and prune underperforming runs early.';
+const question = 'How can we train stronger models with less compute?';
+---
+
+<article class:list={['project', { expanded }]} aria-labelledby="autobranch-title" id="autobranch">
+  <p class="honor">
+    {
+      expanded ? (
+        'Won $5,000'
+      ) : (
+        <>
+          {project.award} <ExternalLink href={project.modalPost}>Modal</ExternalLink>
+        </>
+      )
+    } · {project.event}
+  </p>
+  {
+    expanded ? (
+      <h2 id="autobranch-title">
+        <ExternalLink href={project.repo}>{project.title}</ExternalLink>
+      </h2>
+    ) : (
+      <h3 id="autobranch-title">{question}</h3>
+    )
+  }
+  <nav class="sources" aria-label="AutoBranch links">
+    <ExternalLink href={project.post}>X post ↗</ExternalLink>
+    {!expanded && <a href="/projects/#autobranch">Writeup →</a>}
+    <ExternalLink href={project.demo}>Watch demo ↗</ExternalLink>
+    <ExternalLink href={project.repo}>GitHub ↗</ExternalLink>
+  </nav>
+  {
+    expanded && (
+      <>
+        <p class="overview">
+          We built <a href="/projects/#autobranch">{project.title}</a>, {description}
+        </p>
+        <h3>How it works</h3>
+        <p>
+          We give AutoBranch an environment, an objective, and a compute budget. An agent in an
+          isolated sandbox proposes a reward function, starts training, and monitors the training
+          traces and gameplay.
+        </p>
+        <p>
+          When the agent detects reward hacking, it can spawn subagents to test fixes in parallel.
+          Each starts from the same checkpoint in its own sandbox and can branch again. We run the
+          agents through a shared Kimi endpoint and store checkpoints in shared storage.
+        </p>
+        <h3>When to stop a run</h3>
+        <p>
+          In Rocket League, a subagent tried lowering the reward for touching the ball. We evaluated
+          the new policy on goals and game outcomes. It improved at first, but the bot eventually
+          went back to chasing touches, so the agent stopped the run.
+        </p>
+        <p>In the experiment below, we cut several runs short before they cost $2.50 each.</p>
+      </>
+    )
+  }
+  <figure>
+    <ExternalLink href={graph.src} label="View the AutoBranch training graph at full size">
+      <Image
+        src={graph}
+        alt="Best objective reached by branch cost. Blue points show finished policies and gray points show pruned runs."
+        widths={[480, 768, 1024, 1358]}
+        sizes={expanded
+          ? '(max-width: 480px) calc(100vw - 40px), (max-width: 688px) calc(100vw - 56px), 632px'
+          : '(max-width: 374px) calc(100vw - 24px), (max-width: 610px) calc(100vw - 36px), (max-width: 774px) calc(100vw - 48px), 726px'}
+        loading="lazy"
+      />
+    </ExternalLink>
+    <figcaption>
+      {
+        expanded
+          ? 'Each point shows one training run’s cost and best evaluation score.'
+          : 'Nine runs stopped below $2.50 each.'
+      }{' '}
+      <ExternalLink href={graph.src}>Full graph ↗</ExternalLink>
+    </figcaption>
+  </figure>
+  {
+    !expanded && (
+      <p class="text">
+        We built <a href="/projects/#autobranch">{project.title}</a>, {description}
+      </p>
+    )
+  }
+  {expanded && <h3>Game results</h3>}
+  <div class="replays">
+    <div class="clip-tabs" role="radiogroup" aria-label="Game preview">
+      {
+        games.map(({ name, tab }, index) => (
+          <label>
+            <input type="radio" name="game" value={index} checked={index === 0} />
+            {tab ?? name}
+          </label>
+        ))
+      }
+    </div>
+    {
+      games.map(({ name, url, image, preview }) => (
+        <ExternalLink href={url} preview={preview}>
+          <Image
+            src={image}
+            alt=""
+            widths={[200, 320, 440, 640, 880]}
+            sizes={
+              expanded
+                ? '(max-width: 480px) calc(100vw - 40px), (max-width: 610px) calc(100vw - 56px), 204px'
+                : '(max-width: 374px) calc(100vw - 24px), (max-width: 610px) calc(100vw - 36px), 236px'
+            }
+            loading="lazy"
+          />
+          {name} ↗
+        </ExternalLink>
+      ))
+    }
+  </div>
+  <dl aria-label="Game results">
+    {
+      games.map(({ name, url, result, articleResult }) => (
+        <div>
+          <dt>
+            <ExternalLink href={url}>{name} ↗</ExternalLink>
+          </dt>
+          <dd>{expanded ? articleResult : result}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</article>
+
+<script>
+  import { setupGamePreviews } from '../lib/gamePreviews';
+  document.querySelectorAll<HTMLElement>('.replays').forEach(setupGamePreviews);
+</script>
+
+<style>
+  .project {
+    margin-top: 22px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .expanded {
+    margin-top: 0;
+  }
+  .expanded h2 {
+    font: 600 21px/1.28 var(--serif);
+    letter-spacing: -0.025em;
+  }
+  #autobranch-title :global(a) {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  #autobranch-title :global(a):hover {
+    text-decoration: underline;
+  }
+  .expanded h3 + p,
+  .expanded p + p {
+    margin-top: 10px;
+  }
+  .overview {
+    margin-top: 16px;
+  }
+  .expanded h3 {
+    margin-top: 24px;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+  figure {
+    margin: 14px auto 0;
+  }
+  .replays {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 18px;
+    font-size: 12px;
+  }
+
+  .replays img,
+  .replays :global(.game-preview) {
+    aspect-ratio: 1.73;
+    object-fit: cover;
+  }
+  .replays img {
+    margin-bottom: 5px;
+  }
+
+  figcaption :global(a) {
+    white-space: nowrap;
+  }
+  figcaption {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  dl {
+    font-size: 13px;
+    margin: 20px 0 0;
+    border-bottom: 1px solid var(--line);
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 145px 1fr;
+    padding: 10px 0;
+    gap: 3px 12px;
+    border-top: 1px solid var(--line);
+  }
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 540px) {
+    dl div {
+      grid-template-columns: 1fr;
+    }
+    dl {
+      font-size: 14px;
+    }
+  }
+
+  .replays > :global(a) {
+    position: relative;
+    display: block;
+  }
+  .replays :global(.game-preview) {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  .clip-tabs {
+    display: none;
+  }
+  @media (max-width: 610px) {
+    .replays {
+      display: block;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+    .replays > :global(a) {
+      text-align: center;
+    }
+    .replays img {
+      margin-bottom: 8px;
+    }
+    figcaption {
+      text-wrap: pretty;
+    }
+    .clip-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      text-align: center;
+      margin-bottom: 12px;
+      -webkit-tap-highlight-color: transparent;
+      font: 500 clamp(13px, 3.55vw, 15px)/1.3 var(--sans);
+      letter-spacing: -0.015em;
+    }
+    .clip-tabs label {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      min-width: 44px;
+      color: var(--muted);
+    }
+    .clip-tabs input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .clip-tabs label:has(:checked) {
+      color: var(--ink);
+      font-weight: 650;
+    }
+    .clip-tabs label:has(:checked)::after {
+      content: '';
+      position: absolute;
+      inset: auto 20% 0;
+      height: 2px;
+      background: var(--accent);
+    }
+    .clip-tabs label:has(:focus-visible) {
+      outline: 2px solid var(--accent);
+    }
+    .replays:has([value='0']:checked) > :global(a:not(:nth-of-type(1))),
+    .replays:has([value='1']:checked) > :global(a:not(:nth-of-type(2))),
+    .replays:has([value='2']:checked) > :global(a:not(:nth-of-type(3))) {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,12 @@
+---
+interface Props {
+  href: string;
+  label?: string;
+  preview?: string;
+}
+const { href, label, preview } = Astro.props;
+---
+
+<a href={href} aria-label={label} data-preview={preview} target="_blank" rel="noopener noreferrer">
+  <slot />
+</a>

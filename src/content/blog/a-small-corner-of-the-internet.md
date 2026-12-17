@@ -3,7 +3,7 @@ title: "A small corner of the internet"
 description: "A starting point for notes, experiments, and learning in public."
 date: 2026-10-24
 tags: ["meta", "learning"]
-sample: true
+draft: true
 ---
 A personal website can be a notebook with a front door. Somewhere for unfinished questions, useful discoveries, and projects that deserve more context than a repository description.
 

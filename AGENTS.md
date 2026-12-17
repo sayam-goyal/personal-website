@@ -1,6 +1,6 @@
 # Sayam Goyal — personal website
 
-A lightweight, static Astro site with plain CSS, TypeScript, and a Markdown blog. No React, database, analytics, or external fonts. A small script handles the theme toggle; dark mode is the default, with a beige light mode and a saved preference. Host the generated files on Hostinger or any static web server.
+A lightweight, static Astro site with plain CSS, TypeScript, and a Markdown blog. No React, database, analytics, or external fonts. The site uses a fixed dark palette. Host the generated files on Hostinger or any static web server.
 
 ## Develop
 
