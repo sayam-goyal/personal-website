@@ -45,15 +45,8 @@ const question = 'How can we train stronger models with less compute?';
 
 <article class:list={['project', { expanded }]} aria-labelledby="autobranch-title" id="autobranch">
   <p class="honor">
-    {
-      expanded ? (
-        'Won $5,000'
-      ) : (
-        <>
-          {project.award} <ExternalLink href={project.modalPost}>Modal</ExternalLink>
-        </>
-      )
-    } · {project.event}
+    {project.award}{' '}
+    <ExternalLink href={project.modalPost}>Modal</ExternalLink> · {project.event}
   </p>
   {
     expanded ? (
