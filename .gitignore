@@ -6,3 +6,5 @@ design-previews/
 .env
 .env.*
 !.env.example
+
+.splendor-rooms/
