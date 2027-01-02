@@ -8,13 +8,19 @@ require_once __DIR__.'/game.php';
 
 require_once __DIR__.'/clocks.php';
 require_once __DIR__.'/duel.php';
-const MODES = ['classic'=>4,'marvel'=>4,'duel'=>2];
+require_once __DIR__.'/expansions.php';
+require_once __DIR__.'/wilds.php';
+const MODES = ['classic'=>4,'marvel'=>4,'duel'=>2,'sun'=>4,'silk'=>4,'wilds'=>4,'forgers'=>2];
 
 // Only use server-defined handlers. Old tables default to Classic.
 function gameHandler(array $room, string $operation): string {
     $handlers = [
         'classic'=>['deal','play','viewFor','finishTimeout'],
         'duel'=>['duelDeal','duelPlay','duelView','duelTimeout'],
+        'forgers'=>['duelDeal','duelPlay','duelView','duelTimeout'],
+        'sun'=>['expansionDeal','expansionPlay','expansionView','expansionTimeout'],
+        'silk'=>['expansionDeal','expansionPlay','expansionView','expansionTimeout'],
+        'wilds'=>['wildsDeal','wildsPlay','viewFor','wildsTimeout'],
     ];
     $engine = $handlers[$room['variant'] ?? 'classic'] ?? $handlers['classic'];
     return $engine[['deal'=>0,'play'=>1,'view'=>2,'timeout'=>3][$operation]];
@@ -22,7 +28,8 @@ function gameHandler(array $room, string $operation): string {
 
 function catalogFor(array $room): array {
     $all = json_decode(file_get_contents(__DIR__.'/catalog.json'), true, 512, JSON_THROW_ON_ERROR);
-    return $all['variants'][$room['variant'] ?? 'classic'] ?? $all;
+    $variant = $room['variant'] ?? 'classic';
+    return $all['variants'][isset(MODULES[$variant]) ? 'expansions' : $variant] ?? $all;
 }
 
 const LIFETIME = 2 * 86400;
@@ -47,10 +54,15 @@ function updateTable(array &$room, int $me, array $input, string $key): int {
         checkMove($me === 0 && $room['phase'] === 'lobby' && is_string($variant) && isset(MODES[$variant]));
         checkMove(count($room['players']) <= MODES[$variant], 'This game has fewer seats than your current table.');
         $room['variant'] = $variant;
+        $room['modules'] = moduleList($variant);
+    } elseif ($action === 'modules') {
+        checkMove($me === 0 && $room['phase'] === 'lobby' && isset(MODULES[$room['variant'] ?? 'classic']));
+        $room['modules'] = moduleList($room['variant'], $input['modules'] ?? []);
     } elseif ($action === 'rematch') {
         checkMove($me === 0 && $room['phase'] === 'over');
         $players = array_map(fn($p) => player($p['name'], $p['key']), $room['players']);
-        $room = ['id' => $room['id'], 'version' => $room['version'], 'phase' => 'lobby', 'players' => $players, 'variant' => $room['variant'] ?? 'classic'];
+        $room = ['id' => $room['id'], 'version' => $room['version'], 'phase' => 'lobby', 'players' => $players,
+            'variant' => $room['variant'] ?? 'classic', 'modules' => $room['modules'] ?? []];
     } elseif ($action === 'remove') {
         $index = $input['index'] ?? null;
         checkMove($me === 0 && $room['phase'] === 'lobby' && is_int($index) && $index > 0 && isset($room['players'][$index]));
@@ -101,7 +113,8 @@ function tableRequest(): array {
             checkMove(!file_exists($path) && is_string($input['name'] ?? null));
             $variant = $input['variant'] ?? 'classic';
             checkMove(is_string($variant) && isset(MODES[$variant]));
-            $room = ['id' => $id, 'version' => 0, 'phase' => 'lobby', 'players' => [player($input['name'], $key)], 'variant' => $variant];
+            $room = ['id' => $id, 'version' => 0, 'phase' => 'lobby', 'players' => [player($input['name'], $key)],
+                'variant' => $variant, 'modules' => moduleList($variant, $input['modules'] ?? null)];
             $room['clock'] = clockSettings($input);
             $me = 0;
         } else {

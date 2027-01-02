@@ -959,7 +959,7 @@ li {
     min-height: 64px;
     position: relative;
   }
-  .turn strong {
+  .turn > strong {
     font-size: 17px;
   }
   .turn > span {
@@ -1129,7 +1129,7 @@ li {
     top: 62px;
     font-size: 12px;
   }
-  .turn strong {
+  .turn > strong {
     padding-right: 82px;
   }
   .turn button {
@@ -1227,6 +1227,16 @@ li {
   padding: 6px 14px;
   color: #d5e0de;
   overflow-wrap: anywhere;
+}
+@media (min-width: 601px) {
+  .turn > strong {
+    flex-shrink: 0;
+    max-width: 46%;
+  }
+}
+.latest strong {
+  padding: 0;
+  font-size: inherit;
 }
 .latest b,
 li b {
@@ -1351,19 +1361,6 @@ dialog:has(.preference) p {
   }
   to {
     background-color: transparent;
-  }
-}
-.move-deal {
-  animation: move-deal 460ms ease-out backwards;
-}
-@keyframes move-deal {
-  from {
-    opacity: 0;
-    transform: translateX(-22%) scaleX(0.55);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 .flying .card,

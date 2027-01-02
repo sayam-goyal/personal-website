@@ -1,4 +1,7 @@
-// Synthesize short, dry tabletop sounds locally. No audio downloads or autoplay.
+// Synthesize every sound locally. No audio downloads or autoplay.
+// Small, dry tabletop sounds are sampled below. Larger moments are played by sound effects
+// in spectacles.ts, so what you hear always matches what the table is doing.
+import { cascade, crystal, spectacles, type Spectacle, type Stage } from './spectacles';
 import type { Move } from './types';
 
 let context: AudioContext | undefined;
@@ -29,9 +32,17 @@ export function setSound(on: boolean) {
   if (on) playSound('select');
 }
 
-type Cue = Move['action'] | 'select' | 'deal' | 'turn';
+type Cue = Move['action'] | 'select' | 'deal' | 'turn' | Spectacle;
 export function playSound(cue: Cue, delay = 0) {
   if (!enabled || !context || !output || (document.hidden && cue !== 'turn')) return;
+  if (Object.hasOwn(spectacles, cue)) {
+    spectacles[cue as Spectacle](
+      stageFor(context, output),
+      context.currentTime + Math.max(0, delay) / 1000,
+    );
+    return;
+  }
+  delay = Math.max(0, delay);
   const ctx = context;
   const rate = ctx.sampleRate;
   const buffer = ctx.createBuffer(1, Math.ceil(rate * 0.44), rate);
@@ -73,4 +84,21 @@ export function playSound(cue: Cue, delay = 0) {
   source.buffer = buffer;
   source.connect(output);
   source.start(ctx.currentTime + delay / 1000);
+}
+
+let stage: Stage | undefined;
+function stageFor(ctx: AudioContext, out: AudioNode): Stage {
+  stage ??= { ctx, out };
+  return stage;
+}
+
+// Each gem color rings its own note, and every note belongs to one scale.
+export function playGems(colors: string[], delay = 0, gap = 82) {
+  if (!enabled || !context || !output || document.hidden) return;
+  const now = context.currentTime + delay / 1000;
+  colors.forEach((c, i) => crystal(stageFor(context!, output!), c, now + (i * gap) / 1000));
+}
+export function playCascade(count: number, delay = 0) {
+  if (!enabled || !context || !output || document.hidden) return;
+  cascade(stageFor(context, output), context.currentTime + delay / 1000, count);
 }

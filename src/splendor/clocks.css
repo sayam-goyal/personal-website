@@ -19,6 +19,21 @@
 .clock-fields small {
   display: block;
 }
+#turn-custom[hidden] {
+  display: none;
+}
+.entry #turn-custom input {
+  appearance: auto;
+  width: 92px;
+  height: auto;
+  border-radius: 10px;
+  background: #0c1a1e;
+  padding: 7px 10px;
+  text-align: right;
+}
+#turn-custom input:before {
+  content: none;
+}
 .turn-clock,
 .seat-clock,
 .clock-summary {

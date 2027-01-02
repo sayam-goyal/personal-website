@@ -21,7 +21,10 @@ const options = [
 export function clockFields() {
   return `<details class="clock-fields"><summary>Time controls</summary>
     <label class="preference">Turn timer
-      <select id="turn-seconds">${options.map(([s, label]) => `<option value="${s}">${label}</option>`).join('')}</select>
+      <select id="turn-seconds">${options.map(([s, label]) => `<option value="${s}">${label}</option>`).join('')}<option value="custom">Custom</option></select>
+    </label>
+    <label class="preference" id="turn-custom" hidden>Seconds per turn
+      <input type="number" inputmode="numeric" min="10" max="3600" step="1" value="45" required disabled>
     </label>
     <small>When time runs out, the turn passes automatically.</small>
     <label class="preference">Player stopwatches
@@ -31,9 +34,21 @@ export function clockFields() {
   </details>`;
 }
 
+const customTimer = () => document.querySelector<HTMLElement>('#turn-custom');
+// The custom field only takes part in the form while it is on show.
+export function chooseTimer(value: string) {
+  const field = customTimer();
+  if (!field) return;
+  field.hidden = value !== 'custom';
+  field.querySelector('input')!.disabled = field.hidden;
+}
 export function clockInput() {
+  const preset = document.querySelector<HTMLSelectElement>('#turn-seconds')?.value;
   return {
-    seconds: Number(document.querySelector<HTMLSelectElement>('#turn-seconds')?.value || 0),
+    seconds:
+      preset === 'custom'
+        ? Math.round(customTimer()!.querySelector('input')!.valueAsNumber)
+        : Number(preset || 0),
     stopwatch: !!document.querySelector<HTMLInputElement>('#seat-watch')?.checked,
   };
 }

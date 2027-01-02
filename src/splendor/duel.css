@@ -116,20 +116,53 @@
 .duel-jewel.wild {
   background: linear-gradient(120deg, #a34984, #454698, #1c5655);
 }
+.duel-jewel.none {
+  background: radial-gradient(at 50% 50%, #8d6a35, #241a1f 92%);
+}
 .duel-jewel.can-buy,
 .duel-court.choosing button,
-.choices .pair-picked {
+.duel-court [aria-pressed='true'],
+.forger.can-buy,
+.choosing .forger,
+.choosing .guild-deck {
   box-shadow:
     0 0 0 2px #fbd287,
     0 0 12px #fbd2876b;
 }
-.duel-filigree {
+.duel-ornament {
   position: absolute;
-  inset: 13% 0 0;
-  width: 100%;
-  color: #ffe1ac;
-  opacity: 0.74;
+  left: 9%;
+  top: 17%;
+  width: 82%;
   z-index: -1;
+  overflow: visible;
+}
+.icon {
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.16em;
+  flex: none;
+}
+/* Jewels rest on velvet, lit from above. Higher levels get a richer cloth. */
+.duel-jewel:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(ellipse at 50% 34%, #fff5, transparent 46%),
+    repeating-linear-gradient(115deg, #fff0 0 5px, #ffffff0b 5px 6px);
+}
+.duel-jewel.t2:after {
+  background:
+    radial-gradient(ellipse at 50% 34%, #fff6, transparent 50%),
+    repeating-linear-gradient(60deg, #fff0 0 7px, #ffe6a81a 7px 8px),
+    repeating-linear-gradient(-60deg, #fff0 0 7px, #ffe6a81a 7px 8px);
+}
+.duel-jewel.t3:after {
+  background:
+    radial-gradient(ellipse at 50% 34%, #fff7, transparent 54%),
+    repeating-conic-gradient(from 0deg at 50% 44%, #ffe6a82e 0 9deg, transparent 9deg 18deg);
 }
 .duel-head {
   display: flex;
@@ -148,6 +181,19 @@
 .duel-head span {
   margin-right: auto;
 }
+.duel-crowns {
+  display: flex;
+}
+.duel-crowns .icon {
+  width: 19cqw;
+  height: 19cqw;
+}
+.duel-crowns .icon path {
+  fill-opacity: 0.9;
+}
+.duel-crowns .icon + .icon {
+  margin-left: -2cqw;
+}
 .duel-head .jewel {
   width: 27cqw;
 }
@@ -156,12 +202,23 @@
 }
 .duel-power {
   position: absolute;
-  left: 5%;
-  bottom: 32%;
-  font-size: 24cqw;
-  font-weight: bold;
-  line-height: 1;
-  text-shadow: 0 2px 3px #000;
+  left: 4%;
+  bottom: 27%;
+}
+.duel-power span {
+  display: grid;
+  place-items: center;
+  width: 27cqw;
+  height: 27cqw;
+  border-radius: 50%;
+  color: #2a1705;
+  background: radial-gradient(circle at 35% 28%, #fff3cf, #eebd66 72%);
+  box-shadow: 0 1px 4px #000a;
+}
+.duel-power .icon {
+  width: 18cqw;
+  height: 18cqw;
+  stroke-width: 2.6;
 }
 .duel-price {
   --unit: 22cqw;
@@ -180,13 +237,42 @@
   align-items: center;
 }
 .duel-court button {
-  width: 19%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7%;
+  width: 20%;
   background: linear-gradient(150deg, #754f32, #34252b);
   color: #ffde9c;
-  padding: 8px 0;
-  border-radius: 8px;
+  padding: 5px 4px;
+  border-radius: 10px;
   border: 1px solid #987548;
-  font-size: clamp(14px, 3.5cqw, 22px);
+  font-size: clamp(15px, 3.7cqw, 24px);
+}
+.duel-royal > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.duel-royal b {
+  font-family: var(--serif);
+}
+.cameo {
+  display: block;
+  width: clamp(26px, 7.4cqw, 48px);
+  flex: none;
+  filter: drop-shadow(0 2px 3px #0007);
+}
+.duel-preview .cameo,
+.post-list .cameo {
+  width: 62px;
+}
+.again {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffe2a4;
 }
 .duel-seat > button {
   width: 100%;
@@ -206,6 +292,27 @@
   background: #0002;
   border-radius: 5px;
   margin-bottom: 6px;
+}
+.duel-stats small {
+  opacity: 0.8;
+}
+.duel-seat .hand {
+  color: inherit;
+  font-size: inherit;
+  gap: 4px;
+}
+.race {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.close {
+  color: #ffd87c;
+}
+.inventory .close {
+  width: auto;
+  height: auto;
+  font-size: inherit;
 }
 .duel-seat .inventory {
   grid-template-columns: 2.2fr repeat(7, 1fr);
@@ -282,10 +389,12 @@
     padding: 2% 0;
   }
   .duel-power {
-    bottom: 29%;
+    bottom: 26%;
   }
-  .duel-filigree {
-    inset: 6% 0 0;
+  .duel-ornament {
+    left: 14%;
+    top: 15%;
+    width: 72%;
   }
 }
 @media (max-width: 600px) {
@@ -309,7 +418,7 @@
   .duel-seat .who,
   .duel-stats,
   .duel-seat .who b {
-    font-size: 13px;
+    font-size: 12.5px;
     line-height: 1.25;
     margin-bottom: 3px;
     gap: 3px;
@@ -320,7 +429,8 @@
     row-gap: 0;
     font-size: 11px;
   }
-  .duel-seat .inventory small {
+  .duel-seat .inventory small,
+  .race {
     font-size: 10px;
   }
   #duel-options {
@@ -338,7 +448,8 @@
     font-size: 10px;
   }
   .duel-court button {
-    padding: 6px 0;
+    padding: 4px 0;
+    gap: 3px;
   }
   .duel-jewel {
     border-radius: 6px;
