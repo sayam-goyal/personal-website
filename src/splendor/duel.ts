@@ -1,55 +1,85 @@
+import { button, wire, type Host } from './addon';
 import { escape, gem } from './art';
 import { seatClock } from './clocks';
-import { duel, type DuelCard, type DuelEffect } from './duelData';
+import { duel, type DuelEffect } from './duelData';
+import { icon } from './duelIcons';
+import { cameo, contraption, glassToken } from './forgerArt';
+import {
+  adjust,
+  bill,
+  BRIBE,
+  fee,
+  forgerCard,
+  goal,
+  guildIcon,
+  hands,
+  load,
+  LIMIT,
+  MATCH,
+  offers,
+  owns,
+  ready,
+  SCOUT,
+  SCROLL,
+  suggest,
+  type Plan,
+  type Price,
+  type Token,
+} from './forgers';
+import { forgery } from './forgersData';
+import { ornament } from './jewelArt';
 import { playSound } from './sound';
 import { gems, type GemColor, type Room } from './types';
 import './duel.css';
 
-const prices = [...gems, 'pearl'] as const;
-const tokens = [...prices, 'gold'] as const;
-type Token = (typeof tokens)[number];
-const names = {
+const prices = [...gems, 'pearl', 'glass'] as const;
+const names: Record<Token, string> = {
   diamond: 'white',
   sapphire: 'blue',
   emerald: 'green',
   ruby: 'red',
   onyx: 'black',
   pearl: 'pearl',
+  glass: 'glass',
   gold: 'gold',
 };
-const icons = { extra: '↻', match: '⊕', steal: '⇆', privilege: '§', '': '' };
-const powers = {
+const powers: Record<DuelEffect, string> = {
   extra: 'Take another turn.',
   match: 'Take a matching token from the board if available.',
   steal: 'Take one non-gold token from your opponent if possible.',
   privilege: 'Gain a privilege, taking one from your opponent if needed.',
+  draft: 'Reserve a jewel without taking gold.',
+  recruit: 'Take a counterfeiter for free, face up or from the deck.',
+  gild: 'Take a gold token from the board.',
+  bag: 'Draw two tokens from the bag at random.',
+  set: 'Take up to four matching gems, pearls or glass from the board.',
+  haul: 'Take any three gems, pearls or glass from the board.',
+  color9: 'Win with 9 points in one color instead of 10.',
+  crowns9: 'Win with 9 crowns instead of 10.',
   '': '',
 };
-const symbol = (e: DuelEffect) => (e ? `<span title="${powers[e]}">${icons[e]}</span>` : '');
-function stone(c: Token) {
+const symbol = (e: DuelEffect) =>
+  e ? `<span title="${powers[e]}">${icon(e, powers[e])}</span>` : '';
+export function stone(c: Token) {
+  if (c === 'glass') return glassToken;
   return c === 'pearl'
     ? `<svg class="jewel pearl" role="img" aria-label="pearl" viewBox="0 0 40 40"><path fill="#ae7593" d="M3 21a17 17 0 1 0 34 0a17 17 0 1 0-34 0"/><circle cx="19" cy="19" r="15" fill="#ffbdd5"/><circle cx="17" cy="16" r="11" fill="#ffe6ed"/><ellipse cx="14" cy="12" rx="5" ry="3" fill="#fff"/></svg>`
     : gem(c);
 }
-function count(list: Token[], c: Token) {
-  return list.filter((x) => x === c).length;
-}
+const count = (list: Token[], c: Token) => list.filter((x) => x === c).length;
 const chip = (c: Token, n: number) =>
   `<span class="chip ${c}" title="${n} ${names[c]}" aria-label="${n} ${names[c]}">${n}</span>`;
+const everything = [...prices, 'gold'] as const;
 const chips = (list: Token[]) =>
-  tokens
+  everything
     .filter((c) => list.includes(c))
     .map((c) => chip(c, count(list, c)))
     .join('');
-
-// Each jewel is drawn as an enamel pendant with a tier-specific setting.
-function pendant(card: DuelCard) {
-  return `<svg class="duel-filigree" aria-hidden="true" viewBox="0 0 100 78" fill="none" stroke="currentColor">
-    <path d="M-3 3Q50 85 103 3M-3-3Q50 76 103-3" stroke-dasharray="3 1"/>
-    <g transform="translate(50 44) rotate(${card.id % 2 ? 0 : 22.5})">
-    ${Array.from({ length: card.tier * 4 }, (_, i) => `<path transform="rotate(${(360 * i) / (card.tier * 4)})" d="M0 0Q-10-8 0-20Q10-8 0 0Z" fill="currentColor" fill-opacity=".24"/>`).join('')}
-    <circle r="7" fill="var(--tone)" stroke-width="2"/></g></svg>`;
-}
+const priceTag = (cost: Price) =>
+  everything
+    .filter((c) => cost[c])
+    .map((c) => chip(c, cost[c]!))
+    .join('');
 
 function line(candidate: number[]) {
   const sorted = [...candidate].sort((a, b) => a - b);
@@ -65,188 +95,268 @@ function line(candidate: number[]) {
   );
 }
 
+// How tokens may be picked up right now.
+interface Picking {
+  most: number;
+  hint: string;
+  verb: string;
+  fits(next: number[]): boolean;
+  take(indices: number[]): void;
+  now?: boolean; // one tap is enough
+  skip?: boolean;
+}
+
 let bind = () => {};
 export function bindDuel() {
   bind();
 }
 
-export function duelBoard(
-  r: Room,
-  send: (action: string, data?: Record<string, unknown>) => void,
-  show: (title: string, body: string) => void,
-) {
+export function duelBoard(r: Room, { send, show, soon }: Host) {
   const board = r.board!,
     me = r.players[r.me],
     other = r.players[1 - r.me];
+  // The Counterfeiters adds glass, hired tricksters and a different court.
+  const guild = !!r.forgers;
+  const tokens: Token[] = guild ? [...prices, 'gold'] : [...gems, 'pearl', 'gold'];
+  const royals = guild ? forgery.royals : duel.royals;
   const active = r.turn === r.me && r.phase !== 'over',
-    play = active && r.phase === 'play';
+    play = active && r.phase === 'play',
+    // Another reservation that takes no gold.
+    drafting = active && (r.phase === 'draft' || r.phase === 'second');
   const options = gems.filter((c) => me.bonuses[c] > 0);
-  const canReserve = board.includes('gold') && me.reserved.length < 3;
+  const limit = hands(me);
+  const canReserve = board.includes('gold') && me.reserved.length < limit;
   const canSpend = play && !r.replenished && !!me.privileges;
+  const double = owns(me, SCROLL) && ready(r, me, SCROLL);
   let selected: number[] = [],
-    gold = -1;
-  const dialog = document.querySelector('dialog')!;
+    gold = -1,
+    scroll = false;
   const disabled = (v: boolean) => (v ? 'disabled' : '');
-  function buttons(html: string, actions: Record<string, () => void>) {
-    for (const el of document.querySelectorAll<HTMLButtonElement>(html)) {
-      el.onclick = () => actions[el.dataset.duel!]();
-    }
-  }
-  const btn = (key: string, text: string, off = false, cls = 'primary') =>
-    `<button data-duel="${key}" class="${cls}" ${disabled(off)}>${text}</button>`;
   function modal(title: string, html: string, actions: Record<string, () => void>) {
     show(title, html);
-    buttons('dialog [data-duel]', actions);
+    wire(document.querySelector('dialog'), actions);
   }
-  function payment(card: DuelCard) {
-    return prices.flatMap((c) =>
-      Array.from(
-        { length: Math.max(0, card.cost[c] - (c === 'pearl' ? 0 : me.bonuses[c])) },
-        (_, i): Token => (i < (me.tokens[c] ?? 0) ? c : 'gold'),
-      ),
-    );
-  }
+  const affordable = (price: Price) => bill(me, price, suggest(r, me, price)).short <= 0;
+
   function jewel(id: number, preview = false, pair?: GemColor) {
     const card = duel.cards[id],
-      { bonus, quantity, points, crowns, effect, cost } = card;
+      { bonus, quantity, points, crowns, effect, cost, tier } = card;
     const color = pair || bonus;
     const tag = preview ? 'div' : 'button';
-    const affordable =
-      !preview &&
-      count(payment(card), 'gold') <= me.tokens.gold &&
-      (bonus !== 'wild' || options.length);
-    return `<${tag} class="duel-jewel ${color} ${affordable ? 'can-buy' : ''}" ${preview ? '' : 'data-duel-jewel="' + id + '"'} title="${powers[effect]}">
-    ${pendant(card)}
-    <span class="duel-head"><b>${points || ''}</b><span>${'♛'.repeat(crowns)}</span>
+    const buyable =
+      !preview && !drafting && affordable(cost) && (bonus !== 'wild' || options.length > 0);
+    return `<${tag} class="duel-jewel t${tier} ${color} ${buyable ? 'can-buy' : ''}" ${preview ? '' : 'data-duel-jewel="' + id + '"'} title="${powers[effect]}">
+    ${ornament(card)}${tier === 3 ? '<span class="foil"></span>' : ''}
+    <span class="duel-head"><b>${points || ''}</b><span class="duel-crowns">${icon('crown').repeat(crowns)}</span>
     ${color === 'wild' ? '<i title="Copy a bonus">✦</i>' : color !== 'none' ? stone(color).repeat(quantity) : ''}</span>
     <span class="duel-power">${symbol(effect)}</span>
-    <span class="duel-price">${prices
-      .filter((c) => cost[c])
-      .map((c) => chip(c, cost[c]))
-      .join('')}</span>
+    <span class="duel-price">${priceTag(cost)}</span>
    </${tag}>`;
   }
-  function royal(id: number) {
-    const royal = duel.royals[id];
-    return `<button class="duel-royal" data-duel-royal="${id}" title="${powers[royal.effect]}">♛ <b>${royal.points}</b> ${symbol(royal.effect)}</button>`;
-  }
+  const royal = (id: number, key = `data-duel-royal="${id}"`) =>
+    `<button class="duel-royal" ${key} title="${powers[royals[id].effect]}" aria-label="Royal, ${royals[id].points} points. ${powers[royals[id].effect]}">${cameo(id)}<span><b>${royals[id].points}</b>${symbol(royals[id].effect)}</span></button>`;
+  const price = (id: number) => priceTag(forgery.forgers[id].cost);
+
   function seat(i: number) {
     const p = r.players[i],
-      own = i === r.me;
-    return `<section class="player duel-seat ${r.turn === i && r.phase !== 'over' ? 'active' : ''}" data-seat="${i}">
+      own = i === r.me,
+      turn = r.turn === i && r.phase !== 'over';
+    const best = Math.max(...gems.map((c) => p.prestige![c]));
+    return `<section class="player duel-seat ${turn ? 'active' : ''}" data-seat="${i}">
   <button data-duel-seat="${i}">
    <span class="who"><strong>${own ? 'You' : escape(p.name)}</strong>${seatClock(r, i)}<b>${p.score}<small>/20</small></b></span>
-   <span class="duel-stats"><span>♛ ${p.crowns}</span><span title="Privileges">§ ${p.privileges}</span><span title="Reserved cards">▣ ${p.reserved.length}</span></span>
+   <span class="duel-stats"><span title="Crowns" class="crowns">${icon('crown')} ${p.crowns}<small>/${goal(p, 'crowns')}</small></span><span title="Privileges" class="scrolls">${icon('scroll')} ${p.privileges}</span><span title="Reserved cards" class="hand">${icon('hand')} ${p.reserved.length}<small>/${hands(p)}</small></span></span>
    <span class="inventory"><small></small>${tokens.map(stone).join('')}
-   <small>Held</small>${tokens.map((c) => `<span class="${p.tokens[c] ? '' : 'zero'}">${p.tokens[c] || 0}</span>`).join('')}
-   <small>Bonus</small>${gems.map((c) => `<span class="${p.bonuses[c] ? '' : 'zero'}">${p.bonuses[c]}</span>`).join('')}<span></span><span></span>
-   <small>Pts</small>${gems.map((c) => `<span class="${p.prestige![c] ? '' : 'zero'}">${p.prestige![c]}</span>`).join('')}</span>
+   <small>Held</small>${tokens.map((c) => `<span data-token="${c}" class="${p.tokens[c] ? '' : 'zero'}">${p.tokens[c] || 0}</span>`).join('')}
+   <small>Bonus</small>${gems.map((c) => `<span data-bonus="${c}" class="${p.bonuses[c] ? '' : 'zero'}">${p.bonuses[c]}</span>`).join('')}${'<span></span>'.repeat(tokens.length - 5)}
+   <small>Pts</small>${gems.map((c) => `<span class="${p.prestige![c] ? '' : 'zero'} ${p.prestige![c] === best && best >= goal(p, 'color') - 3 ? 'close' : ''}">${p.prestige![c]}</span>`).join('')}<span class="race" title="Points needed in one color">/${goal(p, 'color')}</span></span>
   </button>
+  ${p.forgers?.length ? `<div class="hired">${p.forgers.map((id) => guildIcon(id, turn && !!r.used?.includes(id))).join('')}</div>` : ''}
   </section>`;
   }
   function gallery(i: number) {
     const p = r.players[i];
     show(
       escape(p.name),
-      `<p>${p.score} prestige · ${p.crowns} crowns · ${p.privileges} privileges</p><p>${tokens.reduce((n, c) => n + (p.tokens[c] || 0), 0)}/10 tokens · ${p.reserved.length}/3 reserved</p>
+      `<p>${p.score} prestige · ${p.crowns} crowns · ${p.privileges} privileges</p><p>${load(p)}/10 tokens · ${p.reserved.length}/${hands(p)} reserved</p>
    <h3>Prestige by color</h3><div class="duel-bill">${gems.map((c) => chip(c, p.prestige![c])).join('')}</div>
-   <h3>Royals</h3><p>${p.royals!.map((id) => duel.royals[id].points + ' pts ' + powers[duel.royals[id].effect]).join(' · ') || 'None yet'}</p>
+   <h3>Royals</h3>${p.royals!.length ? `<div class="post-list">${p.royals!.map((id) => `<div>${cameo(id)}<span><strong>${royals[id].points} points</strong>${powers[royals[id].effect]}</span></div>`).join('')}</div>` : '<p>None yet</p>'}
+   ${guild ? `<h3>Counterfeiters</h3>${p.forgers!.length ? `<div class="guild-list">${p.forgers!.map((id) => forgerCard(id, '', { preview: true })).join('')}</div>` : '<p>None yet</p>'}` : ''}
    <h3>Jewels</h3><div class="collection">${p.cards.map((id) => jewel(id, true, p.pairs?.[id])).join('') || '<small>None yet</small>'}</div>`,
     );
   }
   function reserve(data: { card: number } | { tier: number }) {
-    if (gold >= 0) {
-      send('reserve', { ...data, index: gold });
-      return;
-    }
+    if (drafting) return send('draft', data);
+    if (gold >= 0) return send('reserve', { ...data, index: gold });
     modal(
       'Choose your gold',
       `<p>${'tier' in data ? 'Draw privately from level ' + data.tier + '.' : 'Reserve this jewel.'} Select a gold star to finish.</p>
-  <div class="duel-grid gold-pick">${board.map((c, i) => `<button data-gold="${i}" aria-label="Gold at row ${Math.floor(i / 5) + 1}, column ${(i % 5) + 1}" ${disabled(c !== 'gold')}>${c ? stone(c) : ''}</button>`).join('')}</div>`,
-      {},
+  <div class="duel-grid gold-pick">${board.map((c, i) => `<button data-do="gold${i}" aria-label="Gold at row ${Math.floor(i / 5) + 1}, column ${(i % 5) + 1}" ${disabled(c !== 'gold')}>${c ? stone(c) : ''}</button>`).join('')}</div>`,
+      Object.fromEntries(
+        board.map((_, i) => ['gold' + i, () => send('reserve', { ...data, index: i })]),
+      ),
     );
-    dialog
-      .querySelectorAll<HTMLButtonElement>('[data-gold]')
-      .forEach(
-        (el) => (el.onclick = () => send('reserve', { ...data, index: Number(el.dataset.gold) })),
-      );
   }
-  function inspect(id: number, pieces = payment(duel.cards[id]), pair?: GemColor) {
+
+  // Shared by jewels and counterfeiters: what it costs, and every way to pay.
+  function payment(cost: Price, plan: Plan, redraw: (plan: Plan) => void) {
+    const { pieces, short, html, actions, due } = adjust(r, me, cost, plan, stone, redraw);
+    const missing = prices
+      .map((c) => [c, due[c] - (me.tokens[c] ?? 0)] as const)
+      .filter(([, n]) => n > 0)
+      .map(([c, n]) => chip(c, n))
+      .join('');
+    const wild = due.gold ? chip('gold', due.gold) : '';
+    const text =
+      short > 0
+        ? `<p>Missing ${short} · ${missing}${wild}${me.tokens.gold ? ' less ' + me.tokens.gold + ' gold' : ''}</p>`
+        : `<div class="duel-bill">Pay ${chips(pieces) || 'nothing'}</div>`;
+    return { pieces, short, actions, html: text + html, glass: plan.uses };
+  }
+  function inspect(id: number, plan = suggest(r, me, duel.cards[id].cost), pair?: GemColor) {
     const card = duel.cards[id],
       reserved = me.reserved.includes(id),
       wild = card.bonus === 'wild';
-    const short = count(pieces, 'gold') - me.tokens.gold;
-    const swaps: Record<string, () => void> = {};
-    const swap = prices
-      .map((c) => {
-        const due = card.cost[c] - (c === 'pearl' ? 0 : me.bonuses[c]);
-        const used = count(pieces, c),
-          undo = used < Math.min(due, me.tokens[c] || 0);
-        if (!undo && (!used || short >= 0)) return '';
-        swaps[c] = () => {
-          pieces[pieces.indexOf(c)] = 'gold';
-          inspect(id, pieces, pair);
-        };
-        swaps['undo' + c] = () => {
-          pieces[pieces.indexOf('gold')] = c;
-          inspect(id, pieces, pair);
-        };
-        return (
-          (used && short < 0 ? btn(c, stone(c) + 'Use gold', false, '') : '') +
-          (undo ? btn('undo' + c, stone(c) + 'Use token', false, '') : '')
-        );
-      })
-      .join('');
+    if (wild && options.length === 1) pair = options[0];
+    const pay = payment(card.cost, plan, (next) => inspect(id, next, pair));
     const explanation = wild
       ? 'Copy a bonus you own.'
       : card.bonus === 'none'
         ? 'No permanent bonus.'
         : `+${card.quantity} ${names[card.bonus as GemColor]} bonus.`;
-    const text = `<div class="duel-preview">${jewel(id, true)}<div>${card.points} pts · ${card.crowns} crowns<p>${explanation} ${powers[card.effect]}</p></div></div>`;
-    const shortage = prices
-      .map((c) => {
-        const n = card.cost[c] - (c === 'pearl' ? 0 : me.bonuses[c]) - (me.tokens[c] || 0);
-        return n > 0 ? chip(c, n) : '';
-      })
-      .join('');
-    const pairButtons = options
-      .map((c) => btn('pair' + c, stone(c), false, pair === c ? 'pair-picked' : ''))
-      .join('');
+    const text = `<div class="duel-preview">${jewel(id, true, pair)}<div>${card.points} ${card.points === 1 ? 'pt' : 'pts'} · ${card.crowns} ${card.crowns === 1 ? 'crown' : 'crowns'}<p>${explanation} ${powers[card.effect]}</p></div></div>`;
+    const full = me.reserved.length >= limit;
+    const pairing = `<p>${options.length ? 'Choose a bonus to copy' : 'Buy a colored bonus first.'}</p><div class="choices">${options
+      .map((c) => button(stone(c), 'pair' + c, false, pair === c ? 'chosen' : ''))
+      .join('')}</div>`;
     modal(
       reserved ? 'Reserved jewel' : 'Level ' + card.tier + ' jewel',
       text +
-        (short > 0
-          ? `<p>Missing ${short} · ${shortage}${me.tokens.gold ? ' less ' + me.tokens.gold + ' gold' : ''}</p>`
-          : `<div class="duel-bill">Pay ${chips(pieces) || 'nothing'}</div>`) +
-        (play
-          ? `${wild ? `<p>${options.length ? 'Choose a bonus to copy' : 'Buy a colored bonus first.'}</p><div class="choices">${pairButtons}</div>` : ''}
-   ${short <= 0 && swap ? `<div class="choices">${swap}</div>` : ''}
-   ${btn('buy', 'Buy jewel', short > 0 || (wild && !pair))}
-   ${reserved ? '' : btn('reserve', me.reserved.length >= 3 ? 'All reservations used' : !board.includes('gold') ? 'No gold left' : 'Reserve & take gold', !canReserve, 'secondary')}`
-          : ''),
+        (drafting
+          ? reserved
+            ? ''
+            : button('Reserve it', 'reserve', full)
+          : pay.html +
+            (play
+              ? `${wild ? pairing : ''}${button('Buy jewel', 'buy', pay.short > 0 || (wild && !pair))}
+   ${reserved ? '' : button(full ? 'All reservations used' : !board.includes('gold') ? 'No gold left' : 'Reserve & take gold', 'reserve', !canReserve, 'secondary')}`
+              : '')),
       {
-        buy: () => send('buy', { card: id, pieces, pair }),
+        buy: () => send('buy', { card: id, pieces: pay.pieces, pair, glass: pay.glass }),
         reserve: () => reserve({ card: id }),
-        ...swaps,
-        ...Object.fromEntries(options.map((c) => ['pair' + c, () => inspect(id, pieces, c)])),
+        ...pay.actions,
+        ...Object.fromEntries(options.map((c) => ['pair' + c, () => inspect(id, plan, c)])),
       },
+    );
+  }
+  function hire(id: number, plan?: Plan) {
+    const { name, cost } = forgery.forgers[id];
+    const open = !!r.forgers!.includes(id);
+    plan ??= suggest(r, me, cost);
+    const pay = payment(cost, plan, (next) => hire(id, next));
+    const free = active && r.phase === 'recruit' && open;
+    modal(
+      name,
+      forgerCard(id, price(id), { preview: true, cls: 'big' }) +
+        (free
+          ? button('Take it for free', 'recruit')
+          : open
+            ? pay.html +
+              (play ? button('Hire', 'hire', pay.short > 0) : '<p>You can hire on your turn.</p>')
+            : ''),
+      {
+        hire: () => send('hire', { forger: id, pieces: pay.pieces, glass: pay.glass }),
+        recruit: () => send('recruit', { forger: id }),
+        ...pay.actions,
+      },
+    );
+  }
+
+  // --- End of turn -----------------------------------------------------------------------------
+  function tricks() {
+    const open = offers(r);
+    modal(
+      'Before you finish',
+      `<p>Your counterfeiters have something to offer. Each works once per turn.</p><div class="post-list">${open
+        .map((id) => {
+          const { name, power } = forgery.forgers[id];
+          return `<button data-do="use${id}"><span class="guild-icon">${contraption(id)}</span><span><strong>${name}</strong>${power}</span></button>`;
+        })
+        .join('')}</div>${button('End turn', 'done', false, 'secondary')}`,
+      {
+        done: () => send('done'),
+        ...Object.fromEntries(open.map((id) => ['use' + id, () => trick(id)])),
+      },
+    );
+  }
+  function trick(id: number, wilds?: number, pick?: number) {
+    const due = fee(me, id);
+    const glass = me.tokens.glass ?? 0;
+    const least = Math.max(0, due - glass);
+    wilds ??= least;
+    const pieces: Token[] = [
+      ...Array<Token>(due - wilds).fill('glass'),
+      ...Array<Token>(wilds).fill('gold'),
+    ];
+    const needed = id === BRIBE || id === SCOUT;
+    const choose =
+      id === BRIBE
+        ? `<p>Choose a Royal</p><div class="duel-court">${r.royals!.map((x) => royal(x, `data-do="pick${x}" aria-pressed="${pick === x}"`)).join('')}</div>${pick === undefined ? '' : `<p>${powers[royals[pick].effect] || 'Three points and nothing more.'}</p>`}`
+        : id === SCOUT
+          ? `<p>Choose a deck to look at</p><div class="choices">${r.decks.map((n, i) => button('I'.repeat(i + 1) + `<small>${n}</small>`, 'pick' + (i + 1), !n, pick === i + 1 ? 'chosen' : '')).join('')}</div>`
+          : '';
+    const extra = id === BRIBE || id === SCOUT ? '' : `<p>You also give up one privilege.</p>`;
+    const swap =
+      glass && me.tokens.gold > least
+        ? `<div class="choices">${wilds < Math.min(due, me.tokens.gold) ? button('Pay more gold', 'more', false, '') : ''}${wilds > least ? button('Pay more glass', 'less', false, '') : ''}</div>`
+        : '';
+    modal(
+      forgery.forgers[id].name,
+      `${forgerCard(id, '', { preview: true, cls: 'big' })}<div class="duel-bill">Pay ${chips(pieces)}</div>${extra}${swap}${choose}
+      ${button('Do it', 'go', needed && pick === undefined)}${button('Back', 'back', false, 'secondary')}`,
+      {
+        go: () =>
+          send('trick', {
+            forger: id,
+            pieces,
+            ...(id === BRIBE && { royal: pick }),
+            ...(id === SCOUT && { tier: pick }),
+          }),
+        back: tricks,
+        more: () => trick(id, wilds! + 1, pick),
+        less: () => trick(id, wilds! - 1, pick),
+        ...Object.fromEntries(
+          Array.from({ length: 12 }, (_, x) => ['pick' + x, () => trick(id, wilds, x)]),
+        ),
+      },
+    );
+  }
+  function scout() {
+    modal(
+      'Keep one jewel',
+      `<p>Reserve one of these. The others go under the deck.</p><div class="collection pick scouted">${r
+        .peek!.map((id) => `<button data-do="keep${id}">${jewel(id, true)}</button>`)
+        .join('')}</div>`,
+      Object.fromEntries(r.peek!.map((id) => ['keep' + id, () => send('keep', { card: id })])),
     );
   }
   function chooseToken(back: Token[] = []) {
     const steal = r.phase === 'steal',
       source = steal ? other : me;
-    const excess = tokens.reduce((n, c) => n + (source.tokens[c] || 0), 0) - 10;
+    const excess = load(source) - 10;
     const actions: Record<string, () => void> = {
       confirm: () => send('return', { pieces: back }),
       reset: () => chooseToken(),
     };
     const list = tokens
-      .filter((c) => source.tokens[c] && (!steal || c !== 'gold'))
+      .filter(
+        (c) => source.tokens[c] && (steal ? c !== 'gold' : c !== 'glass' || !owns(source, LIMIT)),
+      )
       .map((c) => {
         actions[c] = () => (steal ? send('steal', { color: c }) : chooseToken([...back, c]));
-        return btn(
-          c,
+        return button(
           stone(c) + (steal ? '' : count(back, c) + ' / ') + source.tokens[c],
+          c,
           !steal && (count(back, c) === source.tokens[c] || back.length >= excess),
           '',
         );
@@ -257,67 +367,163 @@ export function duelBoard(
       `<div class="choices">${list}</div>` +
         (steal
           ? ''
-          : btn('confirm', 'Return selected', back.length !== excess) +
-            btn('reset', 'Clear', false, 'secondary')),
+          : button('Return selected', 'confirm', back.length !== excess) +
+            button('Clear', 'reset', false, 'secondary')),
       actions,
     );
   }
+
+  // --- The board ----------------------------------------------------------------------------------
+  const all = (next: number[], c: Token | undefined) => next.every((i) => board[i] === c);
+  function picking(): Picking | undefined {
+    if (!active) return;
+    switch (r.phase) {
+      case 'match': {
+        const bold = owns(me, MATCH) && ready(r, me, MATCH);
+        return {
+          most: bold ? 2 : 1,
+          now: !bold,
+          verb: 'Take',
+          hint: bold
+            ? `Take two ${names[r.match!]} tokens, or any one`
+            : 'Take a ' + names[r.match!] + ' token',
+          fits: (next) => all(next, r.match) || (bold && next.length === 1),
+          take: (indices) => send('match', { indices }),
+        };
+      }
+      case 'gild':
+        return {
+          most: 1,
+          now: true,
+          verb: 'Take',
+          hint: 'Take a gold star from the board',
+          fits: (next) => all(next, 'gold'),
+          take: ([index]) => send('gild', { index }),
+        };
+      case 'set':
+        return {
+          most: 4,
+          skip: true,
+          verb: 'Take',
+          hint: 'Take up to four that match',
+          fits: (next) => all(next, board[next[0]]!),
+          take: (indices) => send('set', { indices }),
+        };
+      case 'haul':
+        return {
+          most: 3,
+          skip: true,
+          verb: 'Take',
+          hint: 'Take any three tokens',
+          fits: () => true,
+          take: (indices) => send('haul', { indices }),
+        };
+      case 'play':
+        return scroll
+          ? {
+              most: double ? 2 : 1,
+              verb: 'Spend scroll · take',
+              hint: double ? 'Choose one or two tokens, anywhere' : 'Choose any one token',
+              fits: () => true,
+              take: (indices) => send('privilege', { indices }),
+            }
+          : {
+              most: 3,
+              verb: 'Take',
+              hint: guild
+                ? 'Take a line, buy, hire or reserve'
+                : 'Take a line, buy or reserve a jewel',
+              fits: line,
+              take: (indices) => send('take', { indices: [...indices].sort((a, b) => a - b) }),
+            };
+    }
+  }
+  const waiting: Partial<Record<Room['phase'], string>> = {
+    royal: 'Choose a Royal',
+    steal: 'Finish your turn',
+    return: 'Finish your turn',
+    draft: 'Reserve a jewel for free',
+    second: 'Reserve one more for the same gold?',
+    recruit: 'Take a counterfeiter for free',
+    tricks: 'Use a counterfeiter, or end your turn',
+    peek: 'Keep one jewel',
+    over: 'Game finished',
+  };
   function controls() {
     const bar = document.querySelector<HTMLElement>('#duel-options')!;
+    const pick = picking();
     const pieces = selected.map((i) => board[i]!);
-    const grants =
-      pieces.filter((c) => c === 'pearl').length === 2 ||
-      (pieces.length === 3 && new Set(pieces).size === 1);
     const n = selected.length;
+    const grants =
+      play &&
+      !scroll &&
+      (pieces.filter((c) => c === 'pearl').length === 2 ||
+        (pieces.length === 3 && new Set(pieces).size === 1));
     const hint = !active
       ? r.phase === 'over'
-        ? 'Game finished'
+        ? waiting.over!
         : 'Explore the jewels while you wait'
-      : r.phase === 'royal'
-        ? 'Choose a Royal below'
-        : r.phase === 'match'
-          ? 'Take a ' + names[r.match!] + ' token'
-          : r.phase === 'steal' || r.phase === 'return'
-            ? 'Finish your turn'
-            : gold >= 0
-              ? 'Select a jewel or deck to reserve'
-              : grants
-                ? 'Your rival gains a privilege'
-                : n
-                  ? 'Choose up to 3 in a straight line'
-                  : 'Take a line, buy or reserve a jewel';
+      : gold >= 0
+        ? 'Select a jewel or deck to reserve'
+        : grants
+          ? 'Your rival gains a privilege'
+          : pick
+            ? n && play && !scroll
+              ? 'Choose up to 3 in a straight line'
+              : pick.hint
+            : waiting[r.phase]!;
+    const open: Partial<Record<Room['phase'], [label: string, run: () => void]>> = {
+      steal: ['Steal a token', () => chooseToken()],
+      return: ['Return tokens', () => chooseToken()],
+      tricks: ['See offers', tricks],
+      peek: ['Look at the cards', scout],
+      second: ['No, finish', () => send('pass')],
+    };
+    const first = active ? open[r.phase] : undefined;
     const html = !active
       ? ''
-      : r.phase === 'steal' || r.phase === 'return'
-        ? btn('finish', r.phase === 'steal' ? 'Steal a token' : 'Return tokens')
-        : !play
-          ? ''
-          : n || gold >= 0
-            ? btn('clear', 'Clear', false, 'secondary') +
-              (n ? btn('take', 'Take ' + n) : '') +
-              (n === 1 && canSpend ? btn('spend', '§ Spend 1', false, 'secondary') : '')
-            : btn('refill', 'Refill · ' + r.bag, !r.bag || !!r.replenished, 'secondary') +
-              btn('how', '§ Privilege · ' + me.privileges, !canSpend, 'secondary');
+      : first
+        ? button(first[0], 'open') +
+          (r.phase === 'tricks' ? button('End turn', 'done', false, 'secondary') : '')
+        : n || gold >= 0 || scroll
+          ? button(scroll && !n ? 'Cancel' : 'Clear', 'clear', false, 'secondary') +
+            (n ? button(pick!.verb + ' ' + n, 'take') : '') +
+            (n && play && !scroll && canSpend && n <= (double ? 2 : 1)
+              ? button(icon('scroll') + ' Spend 1', 'spend', false, 'secondary')
+              : '')
+          : pick?.skip
+            ? button('Skip', 'skip', false, 'secondary')
+            : play
+              ? button('Refill · ' + r.bag, 'refill', !r.bag || !!r.replenished, 'secondary') +
+                button(
+                  icon('scroll') + ' Privilege · ' + me.privileges,
+                  'scroll',
+                  !canSpend,
+                  'secondary',
+                )
+              : '';
     bar.innerHTML = `<small aria-live="polite">${hint}</small><div>${html}</div>`;
-    buttons('#duel-options [data-duel]', {
-      finish: () => chooseToken(),
+    wire(bar, {
+      open: () => first![1](),
+      done: () => send('done'),
+      skip: () => pick!.take([]),
       clear: () => {
         gold = -1;
         selected = [];
+        scroll = false;
         controls();
       },
-      take: () => send('take', { indices: [...selected].sort((a, b) => a - b) }),
-      spend: () => send('privilege', { index: selected[0] }),
-      how: () =>
-        show(
-          'Spend a privilege',
-          '<p>Select one non-gold token, then tap “Spend 1” to take it before your main action. Spend privileges before refilling.</p>',
-        ),
+      take: () => pick!.take(selected),
+      spend: () => send('privilege', { indices: selected }),
+      scroll: () => {
+        scroll = true;
+        controls();
+      },
       refill: () =>
         modal(
           'Refill the board?',
           `<p>Place ${r.bag} tokens from the bag. Your opponent gains one privilege. You can still take your main action.</p>` +
-            btn('yes', 'Refill'),
+            button('Refill', 'yes'),
           { yes: () => send('replenish') },
         ),
     });
@@ -327,76 +533,91 @@ export function duelBoard(
       const picked = selected.includes(i) || i === gold;
       const legal =
         !!c &&
-        active &&
-        (r.phase === 'match'
-          ? c === r.match
-          : play && (c !== 'gold' ? picked || line([...selected, i]) : canReserve && !n));
+        !!pick &&
+        (picked ||
+          (c === 'gold' && r.phase !== 'gild'
+            ? play && !scroll && canReserve && !n
+            : n < pick.most && pick.fits([...selected, i])));
       el.disabled = !legal;
       el.setAttribute('aria-pressed', String(picked));
-      el.classList.toggle('faded', active && (play || r.phase === 'match') && !legal);
+      el.classList.toggle('faded', !!pick && !legal);
       el.onclick = () => {
         playSound('select');
-        if (r.phase === 'match') return send('match', { index: i });
+        if (pick!.now) return pick!.take([i]);
         if (c === 'gold') gold = gold === i ? -1 : i;
         else {
           gold = -1;
           const next = picked ? selected.filter((x) => x !== i) : [...selected, i];
-          selected = line(next) ? next : [];
+          selected = pick!.fits(next) ? next : [];
         }
         controls();
       };
     });
   }
+  const each = (name: string, run: (id: number) => void) =>
+    document
+      .querySelectorAll<HTMLButtonElement>(`.duel-layout [data-${name}]`)
+      .forEach((el) => (el.onclick = () => run(Number(el.getAttribute('data-' + name)))));
   bind = () => {
     controls();
-    document
-      .querySelectorAll<HTMLButtonElement>('[data-duel-jewel]')
-      .forEach((el) => (el.onclick = () => inspect(Number(el.dataset.duelJewel))));
-    document
-      .querySelectorAll<HTMLButtonElement>('[data-duel-seat]')
-      .forEach((el) => (el.onclick = () => gallery(Number(el.dataset.duelSeat))));
-    document.querySelectorAll<HTMLButtonElement>('[data-duel-deck]').forEach(
-      (el) =>
-        (el.onclick = () => {
-          const tier = Number(el.dataset.duelDeck);
-          if (gold < 0) return reserve({ tier });
-          modal(
-            'Reserve from level ' + tier,
-            '<p>Draw privately and collect the selected gold.</p>' + btn('confirm', 'Reserve'),
-            { confirm: () => reserve({ tier }) },
-          );
-        }),
+    each('duel-jewel', (id) => inspect(id));
+    each('duel-seat', gallery);
+    each('forger', (id) => hire(id));
+    each('hired', (id) => hire(id));
+    each('duel-deck', (tier) => {
+      if (gold < 0 && !drafting) return reserve({ tier });
+      modal(
+        'Reserve from level ' + tier,
+        `<p>Draw privately${drafting ? '. No gold this time.' : ' and collect the selected gold.'}</p>` +
+          button('Reserve', 'confirm'),
+        { confirm: () => reserve({ tier }) },
+      );
+    });
+    each('guild-deck', () =>
+      modal(
+        'Recruit from the deck',
+        '<p>Take the top counterfeiter without seeing it first. It stays with you.</p>' +
+          button('Take it', 'go'),
+        { go: () => send('recruit') },
+      ),
     );
-    document.querySelectorAll<HTMLButtonElement>('[data-duel-royal]').forEach(
-      (el) =>
-        (el.onclick = () => {
-          const id = Number(el.dataset.duelRoyal),
-            royal = duel.royals[id],
-            claim = active && r.phase === 'royal';
-          modal(
-            'Royal · ' + royal.points + ' points',
-            `<p>${powers[royal.effect]} ${claim ? '' : 'Choose a Royal at three and six crowns.'}</p>` +
-              (claim ? btn('claim', 'Claim Royal') : ''),
-            { claim: () => send('royal', { royal: id }) },
-          );
-        }),
-    );
-    if (active && (r.phase === 'steal' || r.phase === 'return')) chooseToken();
+    each('duel-royal', (id) => {
+      const claim = active && r.phase === 'royal';
+      modal(
+        'Royal · ' + royals[id].points + ' points',
+        `<div class="duel-preview">${cameo(id)}<p>${powers[royals[id].effect]} ${claim ? '' : 'Choose a Royal at three and six crowns.'}</p></div>` +
+          (claim ? button('Claim Royal', 'claim') : ''),
+        { claim: () => send('royal', { royal: id }) },
+      );
+    });
+    if (!active) return;
+    if (r.phase === 'steal' || r.phase === 'return') soon(() => chooseToken());
+    else if (r.phase === 'tricks') soon(tricks);
+    else if (r.phase === 'peek' && r.peek) soon(scout);
   };
-  return `<div class="duel-layout">
+  const reserving = play ? canReserve : drafting && me.reserved.length < limit;
+  return `<div class="duel-layout ${guild ? 'guild' : ''}">
  <section class="duel-bank">
  <div class="duel-grid">${board.map((c, i) => `<button data-duel-tile="${i}" aria-label="${c ? names[c] : 'Empty'}, row ${1 + Math.floor(i / 5)}, column ${(i % 5) + 1}">${c ? stone(c) : ''}</button>`).join('')}</div>
+ ${r.extra && r.phase !== 'over' ? `<p class="again">${icon('extra')} ${active ? 'You take' : escape(r.players[r.turn].name) + ' takes'} another turn after this</p>` : ''}
  <div id="duel-options"></div></section>
  <section class="duel-shop">
  ${[2, 1, 0]
    .map(
      (i) => `<div class="duel-tier">
- <button data-duel-deck="${i + 1}" ${disabled(!play || !canReserve || !r.decks[i])} title="Reserve from level ${i + 1}">${'I'.repeat(i + 1)}<small>${r.decks[i]}</small></button>
+ <button data-duel-deck="${i + 1}" ${disabled(!reserving || !r.decks[i])} title="Reserve from level ${i + 1}">${'I'.repeat(i + 1)}<small>${r.decks[i]}</small></button>
  ${r.market[i].map((id) => (id === null ? '<span class="empty"></span>' : jewel(id))).join('')}</div>`,
    )
    .join('')}
- <div class="duel-court ${active && r.phase === 'royal' ? 'choosing' : ''}"><small>Royals</small>${r.royals!.map(royal).join('')}</div>
+ <div class="duel-court ${active && r.phase === 'royal' ? 'choosing' : ''}"><small>Royals</small>${r.royals!.map((id) => royal(id)).join('')}</div>
  </section>
+ ${
+   guild
+     ? `<section class="duel-guild ${active && r.phase === 'recruit' ? 'choosing' : ''}" aria-label="Counterfeiters">
+ <button class="guild-deck" data-guild-deck ${disabled(!active || r.phase !== 'recruit' || !r.forgerDeck)} title="Counterfeiters left to appear">${icon('guild')}<small>${r.forgerDeck}</small></button>
+ ${r.forgers!.map((id) => (id === null ? '<span class="empty"></span>' : forgerCard(id, price(id), { affordable: affordable(forgery.forgers[id].cost) }))).join('')}</section>`
+     : ''
+ }
  <div class="duel-players">${seat(r.me)}${seat(1 - r.me)}</div>
  ${me.reserved.length ? `<div class="duel-held"><small>Reserved</small>${me.reserved.map((id) => jewel(id!)).join('')}</div>` : ''}
  </div>`;

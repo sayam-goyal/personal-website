@@ -1,6 +1,16 @@
+import { habitat } from './creatureArt';
 import { scene } from './scenery';
+import { orientScene } from './orientArt';
 import { cardById, nobleById } from './data';
-import { colors, gems, type Color, type Cost, type Tokens } from './types';
+import {
+  colors,
+  gems,
+  type Card,
+  type Color,
+  type Cost,
+  type GemColor,
+  type Tokens,
+} from './types';
 
 export const escape = (s: string) =>
   s
@@ -18,7 +28,24 @@ const shapes = {
   gold: '20,2 25,14 38,15 28,24 31,37 20,30 9,37 12,24 2,15 15,14',
 };
 
+// Glimmerwilds trades in charms: a blossom, a drop, a sun, a flame, a night star and the moon.
+const petals = (n: number, d: string, turn = 0) =>
+  Array.from(
+    { length: n },
+    (_, i) => `<path transform="rotate(${(360 * i) / n + turn} 20 20)" d="${d}"/>`,
+  ).join('');
+const charms: Record<Color, string> = {
+  diamond: `<g fill="var(--tone)" stroke="var(--edge)">${petals(5, 'M20 20Q9 15 13 6Q17 2 20 6Q23 2 27 6Q31 15 20 20Z')}</g><circle cx="20" cy="20" r="4.500" fill="#ffe27a"/>`,
+  sapphire: `<path d="M20 2Q34 19 34 26A14 13 0 0 1 6 26Q6 19 20 2Z" fill="var(--tone)" stroke="var(--edge)" stroke-width="1.500"/><path d="M12 25Q12 32 19 34" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>`,
+  emerald: `<g fill="var(--tone)" stroke="var(--edge)">${petals(10, 'M16.500 11L20 1L23.500 11Z')}</g><circle cx="20" cy="20" r="10.500" fill="var(--tone)" stroke="var(--edge)" stroke-width="1.500"/><circle cx="17" cy="17" r="3.500" fill="#fff" opacity=".8"/>`,
+  ruby: `<path d="M21 2Q20 11 28 16Q35 22 32 30Q28 38 20 38T8 29Q6 20 13 14Q13 20 17 21Q14 10 21 2Z" fill="var(--tone)" stroke="var(--edge)" stroke-width="1.300"/><path d="M21 20Q27 26 25 31Q23 35 20 35T15 30Q15 26 21 20Z" fill="#ffd774"/>`,
+  onyx: `<circle cx="20" cy="20" r="17" fill="var(--tone)" stroke="var(--edge)" stroke-width="1.500"/><path d="M20 6L23 17L34 20L23 23L20 34L17 23L6 20L17 17Z" fill="#fff3c9"/><circle cx="30" cy="11" r="1.300" fill="#fff"/><circle cx="10" cy="29" r="1" fill="#fff"/>`,
+  gold: `<circle cx="20" cy="20" r="17" fill="var(--tone)" stroke="var(--edge)" stroke-width="1.500"/><circle cx="14" cy="15" r="4" fill="#b79be0" opacity=".55"/><circle cx="26" cy="23" r="5.500" fill="#b79be0" opacity=".5"/><circle cx="16" cy="29" r="2.500" fill="#b79be0" opacity=".5"/><path d="M8 15Q12 6 21 6" stroke="#fff" stroke-width="2.500" fill="none" stroke-linecap="round" opacity=".85"/>`,
+};
+
 export function gem(c: Color) {
+  if (isWilds())
+    return `<svg class="jewel ${c}" role="img" aria-label="${toneName(c)}" viewBox="0 0 40 40">${charms[c]}</svg>`;
   const shape = shapes[c];
   const facets = shape
     .split(' ')
@@ -58,14 +85,71 @@ export const costs = (cost: Cost) =>
     .map((c) => chip(c, cost[c]))
     .join('');
 
-export function card(id: number, affordable = false, preview = false) {
-  const { points, bonus, cost, tier, name, avengers, time } = cardById(id);
+// A stone that can become any color, cut from all five.
+export const anyGem = `<svg class="jewel any" role="img" aria-label="any color you own" viewBox="0 0 40 40">${[
+  '#f4f0e6',
+  '#5a9dfa',
+  '#41cf9d',
+  '#fb6a75',
+  '#55567a',
+]
+  .map(
+    (fill, i) =>
+      `<path transform="rotate(${i * 72} 20 20)" d="M20 20L9 5Q20-2 31 5Z" fill="${fill}" stroke="#fff" stroke-width=".8"/>`,
+  )
+  .join('')}<circle cx="20" cy="20" r="6" fill="#fff8df"/></svg>`;
+
+// The stones in a card's corner. Once paired, a copied color shows as that color.
+export function bonusIcons({ bonus, quantity = 1 }: Card, pair?: GemColor) {
+  if (pair) return gem(pair);
+  if (bonus === 'wild') return anyGem;
+  return gem(bonus === 'none' ? 'gold' : bonus).repeat(bonus === 'none' ? 2 : quantity);
+}
+const level = (n: number) => 'I'.repeat(n);
+export function bonusText({ bonus, quantity = 1 }: Card) {
+  if (bonus === 'wild') return 'Copies a color you own';
+  if (bonus === 'none') return 'Two one-time wilds';
+  return `+${quantity} ${toneName(bonus)}`;
+}
+// What a special card does, in a sentence. Ordinary cards have nothing to add.
+export function power(c: Card) {
+  if (c.bonus === 'none')
+    return 'It has no color. Give it up during a later purchase to spend two extra wilds.';
+  if (c.toll) return `Costs two of your ${toneName(c.toll)} cards instead of gems.`;
+  if (c.quantity && c.orient)
+    return 'A double discount that still counts as one card for nobles, cities and posts.';
+  if (c.orient && c.claim)
+    return `${c.bonus === 'wild' ? 'Pair it with a color you own, then take' : 'Take'} a face-up level ${level(c.claim)} card for free.`;
+  if (c.bonus === 'wild') return 'Pair it with a color you own. It keeps that color for good.';
+  return '';
+}
+
+function face(c: Card, wide: boolean) {
+  if (c.creature !== undefined) return habitat(c.creature, wide);
+  if (c.orient) return orientScene(c);
+  return isMarvel() ? cosmos(c.id) : scene(c.id, c.tier);
+}
+
+export function card(
+  id: number,
+  affordable = false,
+  preview = false,
+  { extra = '', cls = '', pair }: { extra?: string; cls?: string; pair?: GemColor } = {},
+) {
+  const c = cardById(id);
+  const { points, bonus, cost, tier, name, avengers, time, grows, toll } = c;
   const tag = preview ? 'div' : 'button';
-  return `<${tag} class="card ${bonus} ${affordable ? 'affordable' : ''}" data-card="${id}"
-      aria-label="${name || ''} Level ${tier}, ${toneName(bonus)} bonus, ${points} points. Costs ${costText(cost)}${affordable ? '. Affordable' : ''}">
-    <span class="card-top"><b>${points || ''}</b>${avengers ? '<em>' + avengers + 'A</em>' : ''}${time ? '<i title="Time stone">◆</i>' : ''}${gem(bonus)}</span>
-    ${isMarvel() ? cosmos(id) + '<span class="hero-name">' + name + '</span>' : scene(id, tier)}
-    <span class="costs">${costs(cost)}</span>
+  const price = toll
+    ? `<i class="give ${toll}" title="Give up two ${toneName(toll)} cards"></i>`.repeat(2)
+    : costs(cost) + (cost.gold ? chip('gold', cost.gold) : '');
+  const special = tier > 3 || !!toll;
+  return `<${tag} class="card ${pair ?? bonus} ${affordable ? 'affordable' : ''} ${cls}" data-card="${id}"
+      aria-label="${name ? name + '. ' : ''}Level ${tier}, ${bonusText(c)}, ${points} points. ${toll ? power(c) : 'Costs ' + costText(cost) + (cost.gold ? `, ${cost.gold} ${toneName('gold')}` : '')}${affordable ? '. Affordable' : ''}">
+    <span class="card-top"><b>${points || ''}</b>${avengers ? '<em>' + avengers + 'A</em>' : ''}${time ? '<i title="Time stone">◆</i>' : ''}${grows ? `<span class="grows ${grows.color}" title="Grows with ${grows.amount} ${toneName(grows.color)} bonuses">▲${grows.amount}</span>` : ''}<span class="stones">${bonusIcons(c, pair)}</span></span>
+    ${face(c, cls.includes('wide'))}${special ? '<span class="foil"></span>' : ''}
+    ${isMarvel() ? `<span class="hero-name">${name}</span>` : c.creature !== undefined ? `<span class="creature-name">${name}</span>` : ''}
+    ${c.claim ? `<span class="perk" title="${power(c)}">+${level(c.claim)}</span>` : ''}
+    <span class="costs">${price}</span>${extra}
   </${tag}>`;
 }
 
@@ -75,18 +159,26 @@ export function noble(id: number) {
     <span class="crown">${isMarvel() ? '⌖' : '♛'} <b>3</b></span><span class="costs">${costs(requirement)}</span></button>`;
 }
 
-export const isMarvel = () => document.body.dataset.game === 'marvel';
-export const toneName = (c: Color) =>
-  isMarvel()
-    ? {
-        diamond: 'yellow',
-        sapphire: 'blue',
-        emerald: 'orange',
-        ruby: 'red',
-        onyx: 'purple',
-        gold: 'wild',
-      }[c]
-    : c;
+const game = () => document.body.dataset.game;
+export const isMarvel = () => game() === 'marvel';
+export const isWilds = () => game() === 'wilds';
+const marvelTones: Record<Color, string> = {
+  diamond: 'yellow',
+  sapphire: 'blue',
+  emerald: 'orange',
+  ruby: 'red',
+  onyx: 'purple',
+  gold: 'wild',
+};
+const wildsTones: Record<Color, string> = {
+  diamond: 'blossom',
+  sapphire: 'tide',
+  emerald: 'sun',
+  ruby: 'ember',
+  onyx: 'dusk',
+  gold: 'moon',
+};
+export const toneName = (c: Color) => (isMarvel() ? marvelTones[c] : isWilds() ? wildsTones[c] : c);
 
 function cosmos(id: number) {
   const x = 24 + ((id * 17) % 52),

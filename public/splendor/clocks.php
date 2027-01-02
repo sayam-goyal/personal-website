@@ -5,10 +5,11 @@ function clockNow(): int {
     return (int) floor(microtime(true) * 1000);
 }
 
+// Off, or any whole number of seconds from ten to an hour.
 function clockSettings(array $input): array {
     $seconds = $input['seconds'] ?? 0;
     $stopwatch = $input['stopwatch'] ?? false;
-    checkMove(in_array($seconds, [0, 30, 60, 120, 180, 300, 600], true) && is_bool($stopwatch),
+    checkMove(($seconds === 0 || (is_int($seconds) && $seconds >= 10 && $seconds <= 3600)) && is_bool($stopwatch),
         'Choose a valid time control.');
     return compact('seconds', 'stopwatch');
 }
@@ -48,12 +49,8 @@ function clockUpdate(array &$room, int $me, array $input, string $key): int {
 
 function finishTimeout(array &$room, array $catalog): void {
     $p = &$room['players'][$room['turn']];
-    $back = [];
-    while (array_sum($p['tokens']) > tokenLimit($p)) {
-        $color = array_search(max($p['tokens']), $p['tokens'], true);
-        transfer($p['tokens'], $room['bank'], [$color]);
-        $back[] = $color;
-    }
+    $back = largestPiles($p['tokens'], tokenLimit($p));
+    transfer($p['tokens'], $room['bank'], $back);
     if ($back) recordMove($room, 'return', ['pieces' => $back]);
     $choice = null;
     foreach ($room['nobles'] as $id) {

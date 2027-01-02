@@ -25,11 +25,14 @@ function clockTable(array $input): array {
     return $r;
 }
 
-foreach ([['seconds' => -1], ['seconds' => '30'], ['stopwatch' => 1]] as $bad) {
+foreach ([['seconds' => -1], ['seconds' => '30'], ['stopwatch' => 1],
+    ['seconds' => 9], ['seconds' => 3601], ['seconds' => 45.5]] as $bad) {
     try { clockSettings($bad); }
     catch (DomainException $e) { continue; }
     throw new RuntimeException('Invalid clock accepted');
 }
+
+foreach ([0, 10, 45, 3600] as $seconds) expectClock(clockSettings(compact('seconds'))['seconds'] === $seconds);
 
 $r = clockTable([]);
 expectClock(!isset($r['clock']['started']) && !expireClock($r, fn() => $catalog));

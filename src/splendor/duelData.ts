@@ -1,6 +1,20 @@
 import type { Cost, GemColor, Tier } from './types';
 
-export type DuelEffect = 'extra' | 'match' | 'steal' | 'privilege' | '';
+export type DuelEffect =
+  | 'extra'
+  | 'match'
+  | 'steal'
+  | 'privilege'
+  // Royals from The Counterfeiters
+  | 'draft'
+  | 'recruit'
+  | 'gild'
+  | 'bag'
+  | 'set'
+  | 'haul'
+  | 'color9'
+  | 'crowns9'
+  | '';
 export type DuelCost = Cost & { pearl: number };
 export type DuelRoyal = { id: number; points: number; effect: DuelEffect };
 export type DuelCard = {

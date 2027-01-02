@@ -1,14 +1,42 @@
 import { duelBoard, bindDuel } from './duel';
-import { clockFields, clockInput, clockSummary, turnClock, seatClock, syncClock } from './clocks';
-import { edition, picker, editions, marvelGuide, duelGuide } from './editions';
+import {
+  chooseTimer,
+  clockFields,
+  clockInput,
+  clockSummary,
+  seatClock,
+  syncClock,
+  turnClock,
+} from './clocks';
+import {
+  brandOf,
+  duelGuide,
+  edition,
+  editions,
+  expansionGuide,
+  forgersGuide,
+  marvelGuide,
+  picker,
+  wildsGuide,
+} from './editions';
 import { selectCatalog } from './data';
-import { isMarvel, toneName } from './art';
+import { bonusText, isMarvel, isWilds, toneName } from './art';
 import { prepareEffects } from './effects';
+import { expansions, interrupts, wantsThird } from './expansions';
+import { bindTilt } from './tilt';
+import { hasModules, moduleFields, moduleInput, moduleSummary } from './modules';
 import { latest, history, usingGems } from './moves';
 import { unlockSound, playSound, soundEnabled, setSound } from './sound';
+import { syncMotion } from './fx';
 import { cardById, nobleById } from './data';
+import { wilds } from './wilds';
+import type { Addon, Host } from './addon';
 import { gems, colors, type Color, type Tokens, type Room, type Player } from './types';
 import { card, noble, chip, costs, gem, crest, escape, total } from './art';
+
+const addons: Record<string, Addon> = { sun: expansions, silk: expansions, wilds };
+const addon = () => addons[room?.variant ?? ''] as Addon | undefined;
+const isDuel = (r: Room) => r.variant === 'duel' || r.variant === 'forgers';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const dialog = document.querySelector('dialog')!;
@@ -30,7 +58,10 @@ let timeout: number;
 const mine = () => room!.players[room!.me];
 const myTurn = () => room!.me === room!.turn;
 const canPlay = () => myTurn() && room!.phase === 'play';
+// A trading post can also hand out a single gem after a purchase.
+const canPick = () => canPlay() || (myTurn() && room!.phase === 'gift');
 const disabled = (value: boolean) => (value ? 'disabled' : '');
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const nameOf = (i: number) => escape(room!.players[i].name);
 const action = (label: string, value: string, primary = false, off = false) =>
   `<button class="${primary ? 'primary' : 'secondary'}" data-action="${value}" ${disabled(off)}>${label}</button>`;
@@ -77,14 +108,28 @@ function settings() {
   };
   const motion = dialog.querySelector<HTMLSelectElement>('#motion')!;
   motion.value = localStorage.getItem('splendor.motion') || 'system';
-  motion.onchange = () => localStorage.setItem('splendor.motion', motion.value);
+  motion.onchange = () => {
+    localStorage.setItem('splendor.motion', motion.value);
+    syncMotion();
+  };
   const sounds = dialog.querySelector<HTMLInputElement>('#sound')!;
   sounds.onchange = () => setSound(sounds.checked);
 }
 
 function instructions() {
-  if (document.body.dataset.game === 'duel') return show('Duel', duelGuide);
-  if (isMarvel()) return show('Marvel', marvelGuide);
+  const variant = document.body.dataset.game ?? 'classic';
+  const guide: Record<string, string> = {
+    duel: duelGuide,
+    forgers: forgersGuide,
+    marvel: marvelGuide,
+    wilds: wildsGuide,
+  };
+  if (guide[variant]) return show(edition(variant)[0], guide[variant]);
+  if (hasModules(variant))
+    return show(
+      edition(variant)[0],
+      expansionGuide(variant, room?.modules ?? moduleInput(variant) ?? undefined),
+    );
   show(
     'How to play',
     `<div class="guide">
@@ -100,7 +145,7 @@ function instructions() {
 
 function shell(body: string) {
   app.innerHTML = `<div class="welcome"><div class="help">${action('How to play', 'rules')}${settingsButton}</div>
-    <div class="welcome-inner">${crest()}<h1>Splendor</h1>${body}</div></div>`;
+    <div class="welcome-inner">${crest()}<h1>${isWilds() ? 'Glimmerwilds' : 'Splendor'}</h1>${body}</div></div>`;
 }
 
 function entry(join = false, variant = 'classic') {
@@ -108,7 +153,7 @@ function entry(join = false, variant = 'classic') {
   const last = localStorage.getItem('last-table');
   shell(`<p class="subtitle">${join ? edition(variant)[0] + ' · Private invitation' : 'Private tables · Invite friends by link'}</p>
     <form class="panel entry">
-    ${join ? '' : picker()}<label for="name">Your nickname</label>
+    ${join ? '' : picker() + `<div id="modules">${moduleFields(variant)}</div>`}<label for="name">Your nickname</label>
     <input required id="name" name="name" autocomplete="nickname" maxlength="20" placeholder="Enter your name" value="${escape(localStorage.getItem('player-name') || '')}"/>
     ${join ? '' : clockFields()}<button class="primary">${join ? 'Join' : 'Create'} table <span>→</span></button>
     <p>${join ? 'Use the same browser to return to your seat.' : 'Share the invite link with friends to play.'}</p>
@@ -130,6 +175,7 @@ function lobby(r: Room) {
             .join('')}</select></label>`
         : ''
     }
+    ${r.me === 0 ? moduleFields(r.variant, r.modules) : moduleSummary(r.modules)}
     ${clockSummary(r)}
     ${r.players
       .map(
@@ -157,11 +203,13 @@ function payment(id: number) {
     const due = Math.max(0, cost[c] - bonuses[c]);
     for (let i = 0; i < due; i++) pieces.push(i < tokens[c] ? c : 'gold');
   }
-  return pieces;
+  // Rare creatures ask for a moon charm outright, whatever bonuses you have.
+  return pieces.concat(Array<Color>(cost.gold ?? 0).fill('gold'));
 }
 const count = (pieces: Color[], c: Color) => pieces.filter((x) => x === c).length;
 const affordable = (id: number) => count(payment(id), 'gold') <= mine().tokens.gold;
-const eligible = (id: number) => gems.every((c) => mine().bonuses[c] >= nobleById(id).requirement[c]);
+const eligible = (id: number) =>
+  gems.every((c) => mine().bonuses[c] >= nobleById(id).requirement[c]);
 
 function playerPanel(p: Player, i: number) {
   const r = room!;
@@ -171,7 +219,8 @@ function playerPanel(p: Player, i: number) {
     <button class="who" data-player="${i}"><span class="dot"></span>
     <strong>${nameOf(i)}${own ? ' <small>(you)</small>' : ''}</strong>
     ${seatClock(r, i)}<span title="Reserved cards" class="hand">${p.reserved.length} <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-label="reserved"><rect x="6" y="3" height="12" width="8" rx="1.5"/><path d="M4 13H2V1H10"/></svg></span>
-    <b title="Prestige">${p.score} <small>/ ${isMarvel() ? 16 : 15}</small></b></button>
+    <b title="Prestige">${p.score} <small>${addon() ? addon()!.goal(r) : isMarvel() ? '/ 16' : '/ 15'}</small></b></button>
+    ${addon()?.panel(r, p, own) ?? ''}
     ${isMarvel() ? `<div class="quest"><span>${p.avengers || 0} A ${p.assemble ? '· Assemble +3' : ''}</span><span>${gems.filter((c) => p.bonuses[c]).length}/5 colors</span><span class="${p.time ? 'lit' : ''}">${p.time ? '◆' : '◇'} Time</span></div>` : ''}
     <div class="inventory"><span></span>${colors.map((c) => gem(c)).join('')}
     <small>Tokens</small>${colors.map((c) => `<span data-token="${c}" class="${!p.tokens[c] ? 'zero' : ''}">${p.tokens[c]}</span>`).join('')}
@@ -179,37 +228,57 @@ function playerPanel(p: Player, i: number) {
     ${own && p.reserved.length ? `<div class="reserved">${p.reserved.map((id) => card(id!, affordable(id!))).join('')}</div>` : ''}</section>`;
 }
 
+function market(r: Room) {
+  return `<section class="market">
+    <div class="nobles">${r.nobles.map(noble).join('') || '<small>All claimed</small>'}</div>
+    ${[2, 1, 0]
+      .map(
+        (i) => `<div class="tier">
+    <button data-tier="${i + 1}" class="deck d${i}" ${disabled(!r.decks[i])} aria-label="Reserve from level ${i + 1}, ${r.decks[i]} left">
+    <strong>${['I', 'II', 'III'][i]}</strong><small>${r.decks[i]} left</small></button>
+    ${r.market[i].map((id) => (id === null ? '<div class="empty"></div>' : card(id, affordable(id)))).join('')}</div>`,
+      )
+      .join('')}
+  </section>`;
+}
+
 function table(r: Room) {
-  const duel = r.variant === 'duel';
+  clearTimeout(waiting);
+  const duel = isDuel(r);
+  const extra = addon();
   const over = r.phase === 'over';
   const returning = myTurn() && r.phase === 'return';
-  const choosing = myTurn() && r.phase === 'noble';
+  const choosing = myTurn() && r.phase === 'noble' && !extra;
+  const pendingHint = !over && extra ? extra.hint(r, myTurn()) : '';
   const status = over ? 'Game over' : myTurn() ? 'Your turn' : nameOf(r.turn) + '’s turn';
   const last = latest(r);
   const hint = duel
     ? ''
-    : returning
-      ? 'Choose tokens to return'
-      : choosing
-        ? isMarvel()
-          ? 'Choose a location'
-          : 'Choose a noble'
-        : last
-          ? ''
-          : myTurn()
-            ? 'Take gems, buy or reserve a card'
-            : 'Waiting for the first move';
+    : pendingHint
+      ? pendingHint
+      : returning
+        ? 'Choose tokens to return'
+        : choosing
+          ? isMarvel()
+            ? 'Choose a location'
+            : 'Choose a noble'
+          : last
+            ? ''
+            : myTurn()
+              ? 'Take gems, buy or reserve a card'
+              : 'Waiting for the first move';
   document.title = (over || myTurn() ? status : r.players[r.turn].name + '’s turn') + ' · Splendor';
   const header = `<div class="game">
-    <header><div class="brand"><img src="./gem.svg" alt="" />${r.variant && r.variant !== 'classic' ? edition(r.variant)[0] : 'Splendor'}</div>
+    <header><div class="brand"><img src="./gem.svg" alt="" />${brandOf(r.variant)}</div>
     <div class="round">${over ? 'Finished' : r.final ? 'Final round' : (duel ? 'Turn ' : 'Round ') + r.round}</div>
     <nav>${action('History', 'history')}${action('Rules', 'rules')}${action('Table', 'menu')}${settingsButton}</nav></header>
     <div class="turn"><strong>${status}${turnClock(r)}</strong>${hint ? `<span>${hint}</span>` : ''}${last ? `<div class="latest" role="status">${last}</div>` : ''}${over ? action('Results', 'results', true) : ''}</div>
     `;
   if (duel) {
-    app.innerHTML = header + duelBoard(r, send, show) + '</div>';
+    app.innerHTML = header + duelBoard(r, host) + '</div>';
     bindDuel();
-    if (over) results();
+    bindTilt();
+    if (over) soon(results);
     return;
   }
   app.innerHTML =
@@ -219,32 +288,26 @@ function table(r: Room) {
       .map(
         (
           c,
-        ) => `<button class="pile ${c}" data-take="${c}" aria-label="${toneName(c)}, ${r.bank[c]} available" title="${c === 'gold' ? 'Reserve to take a wild' : toneName(c)}" ${disabled(!canPlay() || !r.bank[c] || c === 'gold')}>
+        ) => `<button class="pile ${c}" data-take="${c}" aria-label="${toneName(c)}, ${r.bank[c]} available" title="${c === 'gold' ? 'Reserve to take a wild' : toneName(c)}" ${disabled(!canPick() || !r.bank[c] || c === 'gold')}>
       <span class="coin">${gem(c)}</span><b>${r.bank[c]}</b></button>`,
       )
       .join('')}</div>
-    <section class="market">
-      <div class="nobles">${r.nobles.map(noble).join('') || '<small>All claimed</small>'}</div>
-      ${[2, 1, 0]
-        .map(
-          (i) => `<div class="tier">
-      <button data-tier="${i + 1}" class="deck d${i}" ${disabled(!r.decks[i])} aria-label="Reserve from level ${i + 1}, ${r.decks[i]} left">
-      <strong>${['I', 'II', 'III'][i]}</strong><small>${r.decks[i]} left</small></button>
-      ${r.market[i].map((id) => (id === null ? '<div class="empty"></div>' : card(id, affordable(id)))).join('')}</div>`,
-        )
-        .join('')}
-    </section>
+    ${extra ? extra.market(r) : market(r)}
     <aside>${r.players.map(playerPanel).join('')}</aside></div>
     <div id="selection"></div></div>`;
-  if (over) results();
-  else if (returning) returnTokens();
+  extra?.ready(r, host);
+  bindTilt();
+  if (over) soon(results);
+  else if (returning) soon(() => returnTokens());
   else if (choosing)
-    show(
-      isMarvel() ? 'Choose a location' : 'Choose a noble',
-      `<p>You qualify for more than one visit. Choose one for 3 prestige.</p><div class="options">${r.nobles
-        .filter(eligible)
-        .map((id) => `<div>${noble(id)}<p>${nobleById(id).name}</p></div>`)
-        .join('')}</div>`,
+    soon(() =>
+      show(
+        isMarvel() ? 'Choose a location' : 'Choose a noble',
+        `<p>You qualify for more than one visit. Choose one for 3 prestige.</p><div class="options">${r.nobles
+          .filter(eligible)
+          .map((id) => `<div>${noble(id)}<p>${nobleById(id).name}</p></div>`)
+          .join('')}</div>`,
+      ),
     );
 }
 
@@ -252,7 +315,7 @@ function results() {
   const r = room!;
   show(
     r.winners.map(nameOf).join(' &amp; ') + (r.winners.length === 1 ? ' wins!' : ' share victory!'),
-    `<p>Final standings · ${r.variant === 'duel' ? 'Turn' : 'Round'} ${r.round}</p>` +
+    `<p>Final standings · ${isDuel(r) ? 'Turn' : 'Round'} ${r.round}</p>` +
       [...r.players]
         .sort(
           (a, b) =>
@@ -263,7 +326,7 @@ function results() {
         )
         .map(
           (p) =>
-            `<div class="seat"><strong>${escape(p.name)}</strong><small>${p.crowns !== undefined ? p.crowns + ' crowns' : p.cards.length + ' cards'}</small><b>${p.score} pts</b></div>`,
+            `<div class="seat"><strong>${escape(p.name)}</strong><small>${p.crowns !== undefined ? plural(p.crowns, 'crown') : (addon()?.note(r, p) ?? plural(p.cards.length, 'card'))}</small><b>${p.score} pts</b></div>`,
         )
         .join('') +
       (r.me === 0
@@ -273,26 +336,33 @@ function results() {
   );
 }
 
+const isPair = () => selected.length > 1 && selected[0] === selected[1];
 function select(c: Color) {
-  if (!canPlay() || c === 'gold') return;
+  if (!canPick() || c === 'gold') return;
   playSound('select');
   const bank = room!.bank;
-  if (selected.includes(c)) {
+  if (room!.phase === 'gift') selected = selected[0] === c ? [] : [c];
+  else if (isPair() && c !== selected[0] && addon() && wantsThird(room!))
+    selected = selected[2] === c ? selected.slice(0, 2) : [selected[0], selected[0], c];
+  else if (selected.includes(c)) {
     if (selected.length === 1 && bank[c] >= 4) selected.push(c);
     else selected = selected.filter((x) => x !== c);
-  } else if (selected.length === 3 || (selected.length === 2 && selected[0] === selected[1]))
-    selected = [c];
+  } else if (selected.length === 3 || isPair()) selected = [c];
   else selected.push(c);
   drawSelection();
 }
 
 function drawSelection() {
-  const bar = document.querySelector('#selection')!;
-  const target = Math.min(3, gems.filter((c) => room!.bank[c] > 0).length);
-  const pair = selected.length === 2 && selected[0] === selected[1];
-  const ready = pair || selected.length === target;
-  const hint =
-    selected.length === 1 && room!.bank[selected[0]] >= 4
+  const gift = room!.phase === 'gift';
+  const colorsLeft = gems.filter((c) => room!.bank[c] > 0);
+  const target = gift ? 1 : Math.min(3, colorsLeft.length);
+  const pair = isPair();
+  // One trading post turns every pair into a pair plus one more color.
+  const third = pair && !!addon() && wantsThird(room!) && colorsLeft.some((c) => c !== selected[0]);
+  const ready = pair ? selected.length === (third ? 3 : 2) : selected.length === target;
+  const hint = third
+    ? 'Balkh adds one gem of another color'
+    : selected.length === 1 && room!.bank[selected[0]] >= 4
       ? 'Tap again for a pair'
       : `Choose ${target - selected.length} more`;
   document.querySelectorAll<HTMLElement>('[data-take]').forEach((el) => {
@@ -300,10 +370,27 @@ function drawSelection() {
     el.classList.toggle('picked', !!n);
     el.querySelector('b')!.textContent = n ? '+' + n : String(room!.bank[el.dataset.take as Color]);
   });
-  bar.innerHTML = selected.length
-    ? `<div class="tray"><div>${selected.map(gem).join('')}</div>
-    <span>${ready ? 'Ready to take' : hint}</span>${action('Clear', 'clear')}${action('Take gems', 'take', true, !ready)}</div>`
-    : '';
+  const noun = isWilds() ? 'charms' : 'gems';
+  tray(
+    selected.length
+      ? `<div>${selected.map(gem).join('')}</div>
+    <span>${ready ? 'Ready to take' : hint}</span>${action('Clear', 'clear')}${action(gift ? 'Take gem' : 'Take ' + noun, 'take', true, !ready)}`
+      : gift
+        ? '<span>Your trading post gives you one gem. Tap a color above.</span>'
+        : '',
+  );
+}
+// Choices wait for the animation that led to them, unless the table is redrawn first.
+let hold = 0;
+let waiting: number;
+function soon(run: () => void) {
+  clearTimeout(waiting);
+  if (hold) waiting = window.setTimeout(run, hold);
+  else run();
+}
+function tray(html: string) {
+  const bar = document.querySelector('#selection');
+  if (bar) bar.innerHTML = html ? `<div class="tray">${html}</div>` : '';
 }
 
 // Do not send the action, draw a private card, or advance the room until confirmed.
@@ -315,6 +402,7 @@ function propose(
   const incoming: Color[] = data.pieces ?? (room!.bank.gold ? ['gold'] : []);
   for (const c of incoming) tokens[c]++;
   if (total(tokens) + Number(!!mine().time) <= 10) return send(action, data);
+  if (room!.forts && interrupts(room!, data.tier !== undefined)) return send(action, data);
   selected = [];
   drawSelection();
   returnTokens(tokens, { action, data, incoming });
@@ -368,7 +456,8 @@ function returnTokens(
 }
 
 function inspect(id: number, pieces = payment(id)) {
-  const { bonus, points, cost } = cardById(id);
+  if (addon()?.tap(id, room!, host)) return;
+  const { points, cost } = cardById(id);
   const reserved = mine().reserved.includes(id);
   const wild = count(pieces, 'gold');
   const gold = mine().tokens.gold;
@@ -379,6 +468,7 @@ function inspect(id: number, pieces = payment(id)) {
       return n > 0 ? [chip(c, n)] : [];
     })
     .join(' ');
+  const rare = cardById(id).tier > 3;
   const canSwap = gems.some(
     (c) =>
       (count(pieces, c) > 0 && wild < gold) ||
@@ -386,7 +476,7 @@ function inspect(id: number, pieces = payment(id)) {
   );
   const detail =
     shortage > 0
-      ? `<p>Still needed ${missing}${gold ? '<br>Your ' + gold + ' wild can cover part of this.' : ''}</p>`
+      ? `<p>Still needed ${missing}${cost.gold && !gold ? ' ' + chip('gold', 1) : ''}${gold ? '<br>Your ' + gold + ' wild can cover part of this.' : ''}</p>`
       : `<p>Pay ${
           pieces.length
             ? colors
@@ -411,8 +501,8 @@ function inspect(id: number, pieces = payment(id)) {
     }`;
   show(
     cardById(id).name || (reserved ? 'Reserved card' : 'Market card'),
-    `<div class="preview">${card(id, false, true)}<div><strong>+1 ${toneName(bonus)}</strong><p>${points} points</p>${isMarvel() ? `<small>${cardById(id).avengers || 0} Avengers symbols ${cardById(id).time && !mine().time ? '· Gain Time' : ''}</small>` : ''}</div></div>
-    ${detail}${canPlay() ? action('Buy card', 'buy', true, shortage > 0) + (reserved ? '' : action(mine().reserved.length === 3 ? 'All 3 reservations used' : room!.bank.gold ? 'Reserve & take wild' : 'Reserve · no wild left', 'reserve', false, mine().reserved.length === 3)) : '<p>You can act on your turn.</p>'}`,
+    `<div class="preview">${card(id, false, true, { cls: isWilds() && rare ? 'wide' : '' })}<div><strong>${bonusText(cardById(id))}</strong><p>${points} points</p>${addon()?.detail?.(room!, id) ?? ''}${isMarvel() ? `<small>${cardById(id).avengers || 0} Avengers symbols ${cardById(id).time && !mine().time ? '· Gain Time' : ''}</small>` : ''}</div></div>
+    ${detail}${canPlay() ? action(isWilds() ? 'Befriend' : 'Buy card', 'buy', true, shortage > 0) + (reserved || rare ? '' : action(mine().reserved.length === 3 ? 'All 3 reservations used' : room!.bank.gold ? 'Reserve & take wild' : 'Reserve · no wild left', 'reserve', false, mine().reserved.length === 3)) : '<p>You can act on your turn.</p>'}`,
   );
   dialog.querySelectorAll<HTMLButtonElement>('[data-less],[data-more]').forEach(
     (el) =>
@@ -454,9 +544,9 @@ function inspectPlayer(i: number) {
   show(
     nameOf(i),
     `<p>${p.score} prestige · ${total(p.tokens) + Number(!!p.time)}/10 tokens · ${p.reserved.length}/3 reserved</p>
-    <h3>${p.cards.length} purchased cards</h3>
-    <div class="collection">${p.cards.map((id) => card(id, false, true)).join('')}</div>
-    <h3>${isMarvel() ? 'Locations' : 'Nobles'}</h3><p>${p.nobles.map((id) => nobleById(id).name).join(', ') || 'None yet'}</p>`,
+    <h3>${plural(p.cards.length, 'purchased card')}</h3>
+    <div class="collection">${p.cards.map((id) => card(id, false, true, { pair: p.pairs?.[id] })).join('')}</div>
+    ${addon()?.gallery(room!, p) ?? `<h3>${isMarvel() ? 'Locations' : 'Nobles'}</h3><p>${p.nobles.map((id) => nobleById(id).name).join(', ') || 'None yet'}</p>`}`,
   );
 }
 
@@ -473,6 +563,8 @@ async function copyLink() {
   }
 }
 
+const host: Host = { send, show, propose, tray, notify, soon };
+
 const handlers: Record<string, () => void> = {
   settings,
   rules: instructions,
@@ -485,13 +577,16 @@ const handlers: Record<string, () => void> = {
     selected = [];
     drawSelection();
   },
-  take: () => propose('take', { pieces: selected }),
+  take: () =>
+    room!.phase === 'gift'
+      ? send('gift', { pieces: selected })
+      : propose('take', { pieces: selected }),
   undo: () => dialog.close(),
   history: () => show('Recent moves', `<ol>${history(room!) || 'No moves yet.'}</ol>`),
   menu: () =>
     show(
       'Private table',
-      `<p>${nameOf(room!.first)} starts.</p>${clockSummary(room!)}<p>Open this link in the same browser to return within 48 hours of the last move.</p><a href="./">Go to the lobby</a>`,
+      `<p>${nameOf(room!.first)} starts.</p>${moduleSummary(room!.modules)}${clockSummary(room!)}<p>Open this link in the same browser to return within 48 hours of the last move.</p><a href="./">Go to the lobby</a>`,
     ),
 };
 document.addEventListener('pointerdown', unlockSound);
@@ -508,8 +603,9 @@ document.addEventListener('click', (e) => {
   else if (d.card) inspect(Number(d.card));
   else if (d.tier) {
     const full = mine().reserved.length >= 3;
+    const tier = Number(d.tier);
     show(
-      'Level ' + d.tier + ' deck',
+      (tier > 3 ? 'Orient level ' : 'Level ') + 'I'.repeat(((tier - 1) % 3) + 1) + ' deck',
       `<p>Reserve the top card face down. Only you can see it.</p>` +
         action(
           !canPlay()
@@ -531,9 +627,21 @@ document.addEventListener('click', (e) => {
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLSelectElement;
   if (el.id === 'switch-game') void send('switch', { variant: el.value });
+  if (el.id === 'turn-seconds') chooseTimer(el.value);
   if (el.id === 'variant') {
     document.body.dataset.game = el.value;
     document.querySelector('#synopsis')!.textContent = edition(el.value)[2];
+    document.querySelector('#modules')!.innerHTML = moduleFields(el.value);
+    document.querySelector('.crest')!.outerHTML = crest();
+    playSound('select');
+  }
+  if (el.dataset.module) {
+    const variant = room?.variant ?? document.body.dataset.game!;
+    const before = el as unknown as HTMLInputElement;
+    const wanted = before.checked;
+    const modules = moduleInput(variant, before);
+    if (before.checked !== wanted) notify('Keep at least one module from this expansion.');
+    else if (room) void send('modules', { modules });
     playSound('select');
   }
   if (el.id === 'first') first = Number(el.value);
@@ -543,7 +651,13 @@ app.addEventListener('submit', (e) => {
   const name = String(new FormData(e.target as HTMLFormElement).get('name')).trim();
   void send(valid ? 'join' : 'create', {
     name,
-    ...(valid ? {} : { variant: document.body.dataset.game, ...clockInput() }),
+    ...(valid
+      ? {}
+      : {
+          variant: document.body.dataset.game,
+          modules: moduleInput(document.body.dataset.game!),
+          ...clockInput(),
+        }),
   });
 });
 dialog.addEventListener('click', (e) => {
@@ -552,14 +666,21 @@ dialog.addEventListener('click', (e) => {
   if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom)
     dialog.close();
 });
+// Closing a required choice leaves a button to bring it back.
+const reopen: Partial<Record<Room['phase'], string>> = {
+  return: 'Return tokens',
+  noble: 'Choose a noble',
+  conquest: 'Decide on the conquest',
+  peek: 'Choose a card to keep',
+  post: 'Choose a trading post',
+  grow: 'Choose who grows',
+};
 dialog.addEventListener('close', () => {
-  if (dialog.open || !room || !myTurn()) return;
-  if (room.board) return;
-  if (room.phase === 'return' || room.phase === 'noble') {
-    const bar = document.querySelector('#selection')!;
-    bar.innerHTML = `<div class="tray">${action(room.phase === 'return' ? 'Return tokens' : isMarvel() ? 'Choose a location' : 'Choose a noble', 'continue', true)}</div>`;
-    handlers.continue = () => table(room!);
-  }
+  if (dialog.open || !room || !myTurn() || pending) return;
+  if (room.board || !reopen[room.phase]) return;
+  const label = isMarvel() && room.phase === 'noble' ? 'Choose a location' : reopen[room.phase]!;
+  tray(action(label, 'continue', true));
+  handlers.continue = () => table(room!);
 });
 
 let reconnecting = false;
@@ -617,21 +738,27 @@ async function send(action: string, data: Record<string, unknown> = {}) {
     }
     document.body.dataset.game = r.variant || 'classic';
     selectCatalog(r.variant || 'classic');
+    syncMotion();
     syncClock(r, refresh);
+    const effects = prepareEffects(room, r);
+    // The chime follows the move that led here instead of competing with it.
     if (
       r.me === r.turn &&
       r.phase === 'play' &&
       room &&
       (room.turn !== r.turn || room.round !== r.round || room.phase === 'lobby')
     )
-      playSound('turn', 350);
-    const effects = prepareEffects(room, r);
+      playSound('turn', 350 + Math.min(effects?.length ?? 0, 1500));
+    // A long lobby may have been scrolled before the table replaces it.
+    if (room?.phase === 'lobby' && r.phase !== 'lobby') scrollTo(0, 0);
     room = r;
     selected = [];
     if (!dialog.open || !dialog.querySelector('#move-labels')) dialog.close();
+    hold = Math.min(effects?.length ?? 0, 2800);
     if (r.phase === 'lobby') lobby(r);
     else table(r);
-    effects?.();
+    hold = 0;
+    effects?.play();
   } catch (err) {
     if (current !== generation) return;
     const message =
@@ -664,5 +791,6 @@ const refresh = () => {
 };
 document.addEventListener('visibilitychange', refresh);
 window.setInterval(refresh, 2000);
+syncMotion();
 if (valid) void send('poll');
 else entry();

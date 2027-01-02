@@ -1,0 +1,263 @@
+/* The guild works by violet lamplight. */
+[data-game='forgers'] {
+  background:
+    radial-gradient(ellipse at 12% 0%, #4b2f73, transparent 50%),
+    radial-gradient(ellipse at 90% 30%, #1f3d52, transparent 55%), #0a0d1c;
+  --gold: #f3cb85;
+  --mote: #c89bff;
+}
+@media (min-width: 861px) {
+  [data-motion='on'][data-game='forgers']:before {
+    animation: motes-rise 52s linear infinite;
+  }
+}
+.glass {
+  --tone: #a66bf0;
+  --edge: #ecd9ff;
+  --ink: #1f0b38;
+}
+.guild .duel-seat .inventory {
+  grid-template-columns: 2fr repeat(8, 1fr);
+}
+.guild .duel-players {
+  grid-area: 1 / 3;
+}
+.duel-guild {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: 0.24fr repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.guild-deck {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  border-radius: 12px;
+  border: 1px solid #8a63bd;
+  color: #e3c8ff;
+  background:
+    repeating-linear-gradient(45deg, #b98bff14 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(-45deg, #b98bff14 0 2px, transparent 2px 9px), #221638;
+}
+.guild-deck .icon {
+  width: 30px;
+  height: 30px;
+}
+.forger {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  text-align: left;
+  min-width: 0;
+  border-radius: 13px;
+  border: 1px solid #b38a55;
+  color: #fff;
+  background: linear-gradient(115deg, #1d1232 24%, #4c3178 62%, #7a53a8);
+  box-shadow: 0 5px 12px #0005;
+  aspect-ratio: 2.25;
+}
+.forger .contraption {
+  position: absolute;
+  right: -4%;
+  top: 0;
+  height: 100%;
+  width: 62%;
+  z-index: -1;
+}
+.forger:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #170d2af2 46%, #170d2a8c 62%, transparent 82%);
+}
+.forger-text {
+  position: absolute;
+  left: 4.5%;
+  top: 8%;
+  width: 55%;
+}
+.forger strong {
+  display: block;
+  font: 700 clamp(12px, 6.4cqw, 19px)/1.15 var(--serif);
+  color: #ffe2a9;
+}
+.forger em {
+  display: block;
+  font: 600 clamp(9px, 3.9cqw, 12px)/1.5 system-ui;
+  color: #cfa9ff;
+}
+.forger small {
+  display: block;
+  font-size: clamp(9px, 3.95cqw, 13px);
+  line-height: 1.3;
+  color: #e8dff5;
+}
+.forger-price {
+  position: absolute;
+  left: 4.5%;
+  bottom: 6%;
+  display: flex;
+  gap: 3px;
+  --unit: clamp(17px, 8.4cqw, 27px);
+}
+.forger-price:empty {
+  display: none;
+}
+.forger.big {
+  aspect-ratio: 1.9;
+  margin-bottom: 14px;
+}
+.forger.big small {
+  font-size: 14px;
+  margin-top: 4px;
+}
+.guild-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.guild-list .forger {
+  aspect-ratio: 3.3;
+}
+.guild-list .forger small {
+  font-size: 12px;
+}
+.guild-icon {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1.5px solid #c99bff;
+  background: linear-gradient(140deg, #6a4592, #2a1c45);
+}
+.guild-icon .contraption {
+  width: 170%;
+  height: 100%;
+  margin-left: -35%;
+}
+.guild-icon.spent {
+  opacity: 0.38;
+  filter: grayscale(0.7);
+}
+.hired {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+[data-motion='on'] .duel-seat.active .guild-icon:not(.spent) {
+  animation: guild-ready 2.4s ease-in-out infinite alternate;
+}
+@keyframes guild-ready {
+  to {
+    border-color: #ffe6a8;
+    box-shadow: 0 0 12px #c99bff;
+  }
+}
+.post-list .guild-icon {
+  width: 52px;
+  height: 52px;
+}
+.step span.guild-icon:not(.lamp) {
+  flex: none;
+}
+.step span strong {
+  display: block;
+  color: #ffe2a9;
+  font-size: 14px;
+}
+.step span .jewel {
+  display: inline-block;
+  width: 1.25em;
+  vertical-align: -0.28em;
+}
+.step.convert > div {
+  display: flex;
+  gap: 4px;
+}
+.step.convert button .jewel {
+  width: 21px;
+  margin: auto;
+}
+.duel-bill .chip {
+  --unit: 30px;
+}
+.pick.scouted {
+  grid-template-columns: repeat(3, 1fr);
+}
+.choices button small {
+  margin-left: 6px;
+}
+@media (max-width: 860px) {
+  .guild .duel-players {
+    grid-area: 1 / 2;
+  }
+  .duel-guild {
+    grid-column: 1 / -1;
+    grid-template-columns: 0.3fr repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .duel-guild .forger {
+    aspect-ratio: 1.12;
+  }
+  .duel-guild .forger .contraption {
+    top: 15%;
+    right: 0;
+    width: 100%;
+    height: 66%;
+  }
+  .duel-guild .forger:after {
+    background: linear-gradient(#170d2ad9 14%, transparent 42%, transparent 62%, #170d2ae6 90%);
+  }
+  .duel-guild .forger-text {
+    width: 91%;
+    top: 5%;
+  }
+  .duel-guild .forger strong {
+    font-size: clamp(11.5px, 10.6cqw, 18px);
+    text-shadow: 0 1px 3px #000;
+  }
+  .duel-guild .forger small {
+    display: none;
+  }
+  .duel-guild .forger em {
+    font-size: clamp(9px, 7.6cqw, 12px);
+    line-height: 1.3;
+    text-shadow: 0 1px 2px #000;
+  }
+  .duel-guild .forger-price {
+    --unit: clamp(17px, 16cqw, 25px);
+    bottom: 5%;
+  }
+}
+@media (max-width: 600px) {
+  .guild .duel-seat .inventory {
+    grid-template-columns: 1.7fr repeat(8, 1fr);
+  }
+  .guild .duel-seat .inventory .jewel {
+    width: 3.5vw;
+  }
+  .guild .duel-seat .inventory small {
+    font-size: 9.5px;
+  }
+  .guild-icon {
+    width: 25px;
+    height: 25px;
+  }
+  .hired {
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .guild-deck .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .forger {
+    border-radius: 9px;
+  }
+}

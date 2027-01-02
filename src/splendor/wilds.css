@@ -1,0 +1,389 @@
+/* Charm colors: blossom, tide, sun, ember, dusk and moon. */
+[data-game='wilds'] {
+  background:
+    radial-gradient(ellipse at 20% 0%, #2f6b5a, transparent 52%),
+    radial-gradient(ellipse at 88% 12%, #4a3d7c, transparent 50%), #0b1a1c;
+  --gold: #ffe08a;
+  --mote: #e6ff9c;
+}
+@media (min-width: 861px) {
+  [data-motion='on'][data-game='wilds']:before {
+    animation: fireflies 30s ease-in-out infinite alternate;
+  }
+}
+@keyframes fireflies {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.25;
+  }
+  35% {
+    opacity: 0.85;
+  }
+  60% {
+    transform: translate3d(90px, -130px, 0);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(-50px, -260px, 0);
+    opacity: 0.8;
+  }
+}
+[data-game='wilds'] .diamond {
+  --tone: #f78db4;
+  --edge: #ffe0ec;
+  --ink: #4a1029;
+  --sky: #ffc0d8;
+  --haze: #fff0f5;
+  --shadow: #7c3458;
+}
+[data-game='wilds'] .sapphire {
+  --tone: #4fa8ee;
+  --edge: #d5efff;
+  --ink: #08213f;
+  --sky: #86c9f2;
+  --haze: #e9f7ff;
+  --shadow: #1b4a7e;
+}
+[data-game='wilds'] .emerald {
+  --tone: #f7bf3a;
+  --edge: #fff2c0;
+  --ink: #43270a;
+  --sky: #ffd27e;
+  --haze: #fff3d0;
+  --shadow: #8a5420;
+}
+[data-game='wilds'] .ruby {
+  --tone: #ee5b49;
+  --edge: #ffd3bd;
+  --ink: #3b0a0d;
+  --sky: #f0895c;
+  --haze: #ffdcb0;
+  --shadow: #6e2230;
+}
+[data-game='wilds'] .onyx {
+  --tone: #6a62a6;
+  --edge: #d6cffc;
+  --ink: #fff;
+  --sky: #3d3875;
+  --haze: #9c8ccb;
+  --shadow: #221d45;
+}
+[data-game='wilds'] .gold {
+  --tone: #e3d5f7;
+  --edge: #fff;
+  --ink: #30204f;
+}
+[data-game='wilds'] .card.onyx {
+  color: #cfc8f5;
+}
+.habitat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+[data-game='wilds'] .card:after {
+  background: linear-gradient(
+    180deg,
+    #0003,
+    transparent 26%,
+    transparent 57%,
+    color-mix(in srgb, var(--shadow) 88%, transparent) 84%,
+    #0d1625 112%
+  );
+}
+.creature-name {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: calc(min(var(--unit) * 0.86, 20cqw) + 11%);
+  text-align: center;
+  color: #fff;
+  font: 700 clamp(8px, 10.5cqw, 15px)/1.1 var(--serif);
+  text-shadow:
+    0 1px 3px #000,
+    0 0 9px #000c;
+}
+.grows {
+  margin-left: auto;
+  padding: 0.14em 0.42em;
+  border-radius: 20px;
+  background: var(--tone);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  font: 700 clamp(8px, 10cqw, 13px)/1.2 system-ui;
+  white-space: nowrap;
+}
+[data-game='wilds'] .card-top .jewel {
+  background: #10182ccc;
+}
+.market.glade {
+  grid-template-rows: 0.92fr repeat(3, 1fr);
+}
+.glade .tier .card .costs .chip {
+  width: min(calc(var(--unit) * 0.86), 20cqw);
+  font-size: min(calc(var(--unit) * 0.58), 14cqw);
+}
+.specials {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  min-height: 0;
+}
+.special {
+  position: relative;
+  min-width: 0;
+  display: grid;
+}
+.special > small {
+  position: absolute;
+  z-index: 2;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #2c1b40;
+  background: linear-gradient(100deg, #ffc9dd, #ffe6a8);
+}
+.special.legendary > small {
+  background: linear-gradient(100deg, #cbb5ff, #9fe3ff);
+}
+.special .card {
+  padding: 2.6% 3% 2.4%;
+  border-width: 2px;
+  border-color: #ffd9a0;
+}
+.special.legendary .card {
+  border-color: #c9b6ff;
+  box-shadow: 0 0 22px #a78bff55;
+}
+.card.wide .card-top b {
+  font-size: calc(var(--unit) * 1.25);
+}
+.card.wide .costs .chip {
+  width: var(--unit);
+  font-size: calc(var(--unit) * 0.62);
+}
+.card.wide .creature-name {
+  bottom: 10%;
+  right: 4%;
+  left: auto;
+  text-align: right;
+  font-size: clamp(13px, 7cqw, 22px);
+}
+.card.wide .stones .jewel + .jewel {
+  margin-left: 2px;
+}
+.empty.wide {
+  border-radius: 13px;
+}
+.sprout {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  width: clamp(17px, 21cqw, 30px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #12352a;
+  border: 1.5px solid #8ff08a;
+  transform: translateX(-50%);
+}
+.sprout svg {
+  width: 72%;
+}
+.card:has(.grows) .sprout {
+  top: 24%;
+}
+.sprout.ripe {
+  box-shadow: 0 0 14px #9dff8f;
+}
+[data-motion='on'] .sprout.ripe {
+  animation: sprout 1s ease-in-out infinite alternate;
+}
+@keyframes sprout {
+  to {
+    transform: translateX(-50%) scale(1.18) rotate(7deg);
+  }
+}
+.quest [data-journal] {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.menagerie {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 -8px;
+  padding: 14px 10px 9px;
+  scrollbar-width: none;
+}
+.menagerie span {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid #ffffff3d;
+}
+.menagerie .portrait {
+  width: 100%;
+  height: 100%;
+  transform: translateY(-15%) scale(1.5);
+}
+.menagerie i {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 9px;
+  font: 700 10px/1.45 system-ui;
+  color: var(--ink);
+  background: var(--tone);
+  border: 1px solid var(--edge);
+}
+.menagerie .ripe {
+  border-color: #b5ff9a;
+  box-shadow: 0 0 12px #9dff8f99;
+}
+.sun {
+  background: #a8651f;
+}
+.tide {
+  background: #20568f;
+}
+.ember {
+  background: #7a2634;
+}
+.blossom {
+  background: #8d3c63;
+}
+.dusk {
+  background: #a79be0;
+}
+.growth {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+.growth button {
+  display: grid;
+  grid-template-columns: 1fr auto 1.25fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid #b5ff9a66;
+  background: linear-gradient(110deg, #17362f, #2d3d5f);
+}
+.growth button:hover {
+  border-color: #d8ffc4;
+  filter: brightness(1.15);
+}
+.growth .portrait {
+  width: 78px;
+  display: block;
+  margin: auto;
+}
+.growth .next .portrait {
+  width: 104px;
+}
+.growth em {
+  color: #b5ff9a;
+  font-size: 20px;
+  font-style: normal;
+  transform: rotate(90deg);
+}
+.growth b {
+  font: 700 26px/1 var(--serif);
+  color: var(--gold);
+}
+.growth b small {
+  display: block;
+  font: 11px system-ui;
+  margin-top: 4px;
+}
+.journal {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin: 8px 0 4px;
+}
+.journal figure {
+  margin: 0;
+  padding: 6px 4px 5px;
+  border-radius: 11px;
+  text-align: center;
+  background: #ffffff08;
+}
+.journal .portrait {
+  width: 74%;
+  filter: brightness(0) opacity(0.34);
+}
+.journal .met .portrait {
+  filter: none;
+}
+.journal figure.met.sun {
+  background: #e7a53c;
+}
+.journal figure.met.tide {
+  background: #7fc2ee;
+}
+.journal figure.met.ember {
+  background: #f0a070;
+}
+.journal figure.met.blossom {
+  background: #fbc6d9;
+}
+.journal figure.met.dusk {
+  background: #a79be0;
+}
+.journal figcaption {
+  font-size: 11px;
+  color: var(--muted);
+}
+.journal .met figcaption {
+  color: #1e1730;
+  font-weight: 650;
+}
+.preview:has(.wide) {
+  display: grid;
+  gap: 12px;
+}
+.preview .card.wide {
+  width: 100%;
+  aspect-ratio: 2.5;
+  padding: 3%;
+}
+@media (max-width: 860px) {
+  .market.glade {
+    grid-template-rows: clamp(92px, 22vw, 150px) repeat(3, clamp(92px, 21vw, 140px));
+  }
+  .specials {
+    padding-top: 8px;
+  }
+}
+@media (max-width: 600px) {
+  .special > small {
+    font-size: 10.5px;
+  }
+  .card.wide .card-top svg.jewel {
+    width: 24px;
+  }
+  .card.wide {
+    --unit: 18px;
+  }
+  .card:not(.wide) .card-top svg.jewel {
+    width: 21px;
+  }
+}

@@ -108,6 +108,16 @@ function tokenLimit(array $p): int {
     return empty($p['time']) ? 10 : 9;
 }
 
+// Which tokens to hand back when nobody is there to choose: always from the tallest pile.
+function largestPiles(array $tokens, int $limit): array {
+    $back = [];
+    while (array_sum($tokens) > $limit) {
+        $back[] = $color = array_search(max($tokens), $tokens, true);
+        $tokens[$color]--;
+    }
+    return $back;
+}
+
 function gauntlet(array $p): bool {
     return $p['time'] && min($p['bonuses']) >= 1 && $p['score'] >= 16;
 }
@@ -173,6 +183,42 @@ function endTurn(array &$room, array &$p, array $nobles, ?int $choice): void {
     }
 }
 
+// Three different gems (one of each if fewer colors remain) or a pair from a pile of four.
+function takeTokens(array &$bank, array &$p, array $pieces): void {
+    foreach ($pieces as $c) checkMove(in_array($c, GEMS, true));
+    $available = count(array_filter(array_intersect_key($bank, $p['bonuses'])));
+    $pair = count($pieces) === 2 && $pieces[0] === $pieces[1];
+    checkMove($pair ? $bank[$pieces[0]] >= 4 :
+        ($available && count($pieces) === min(3, $available) && count(array_unique($pieces)) === count($pieces)));
+    transfer($bank, $p['tokens'], $pieces);
+}
+
+function reserveCard(array &$room, array &$p, array $move, array $cards): void {
+    checkMove(count($p['reserved']) < 3, 'You already have three reserved cards.');
+    $card = takeCard($room, $p, $move, false, $cards);
+    $p['reserved'][] = $card['id'];
+    $gold = $room['bank']['gold'] > 0;
+    if ($gold) transfer($room['bank'], $p['tokens'], ['gold']);
+    // Never expose a blind draw, even via an animation or a later history request.
+    recordMove($room, 'reserve', [
+        'tier' => $card['tier'], 'card' => isset($move['tier']) ? null : $card['id'],
+        'gold' => $gold,
+    ]);
+}
+
+// Wild tokens still owed once bonuses and the offered gems are counted. A few powers make
+// each wild worth two of one color, and some prices ask for a wild outright.
+function wildsDue(array $cost, array $bonuses, array $pieces, int $worth = 1): int {
+    $paid = array_count_values($pieces);
+    $wilds = $cost['gold'] ?? 0;
+    foreach (GEMS as $c) {
+        $due = max(0, $cost[$c] - $bonuses[$c]) - ($paid[$c] ?? 0);
+        checkMove($due >= 0, 'Payment does not match the price.');
+        $wilds += intdiv($due + $worth - 1, $worth);
+    }
+    return $wilds;
+}
+
 // The caller persists a turn only when every validation succeeds.
 function play(array &$room, int $me, array $move, array $catalog): void {
     checkMove($room['turn'] === $me, 'It’s another player’s turn.');
@@ -190,36 +236,16 @@ function play(array &$room, int $me, array $move, array $catalog): void {
         $choice = $move['noble'] ?? null;
         checkMove($action === 'noble' && is_int($choice));
     } elseif ($room['phase'] === 'play' && $action === 'take') {
-        foreach ($pieces as $c) checkMove(in_array($c, GEMS, true));
-        $available = count(array_filter(array_intersect_key($bank, $p['bonuses'])));
-        $pair = count($pieces) === 2 && $pieces[0] === $pieces[1];
-        checkMove($pair ? $bank[$pieces[0]] >= 4 :
-            ($available && count($pieces) === min(3, $available) && count(array_unique($pieces)) === count($pieces)));
-        transfer($bank, $p['tokens'], $pieces);
+        takeTokens($bank, $p, $pieces);
         recordMove($room, $action, ['pieces' => $pieces]);
     } elseif ($room['phase'] === 'play' && $action === 'reserve') {
-        checkMove(count($p['reserved']) < 3, 'You already have three reserved cards.');
-        $card = takeCard($room, $p, $move, false, $catalog['cards']);
-        $p['reserved'][] = $card['id'];
-        $gold = $bank['gold'] > 0;
-        if ($gold) transfer($bank, $p['tokens'], ['gold']);
-        // Never expose a blind draw, even via an animation or a later history request.
-        recordMove($room, 'reserve', [
-            'tier' => $card['tier'], 'card' => isset($move['tier']) ? null : $card['id'],
-            'gold' => $gold,
-        ]);
+        reserveCard($room, $p, $move, $catalog['cards']);
     } elseif ($room['phase'] === 'play' && $action === 'buy') {
         $hand = in_array($move['card'] ?? null, $p['reserved'], true);
         $card = takeCard($room, $p, $move, true, $catalog['cards']);
         transfer($p['tokens'], $bank, $pieces);
-        $paid = array_count_values($pieces);
-        $remaining = 0;
-        foreach ($card['cost'] as $c => $price) {
-            $due = max(0, $price - $p['bonuses'][$c]);
-            checkMove(($paid[$c] ?? 0) <= $due);
-            $remaining += $due - ($paid[$c] ?? 0);
-        }
-        checkMove($remaining === ($paid['gold'] ?? 0), 'Payment does not match the price.');
+        checkMove(wildsDue($card['cost'], $p['bonuses'], $pieces) === count(array_keys($pieces, 'gold', true)),
+            'Payment does not match the price.');
         $p['cards'][] = $card['id'];
         $p['bonuses'][$card['bonus']]++;
         $p['score'] += $card['points'];

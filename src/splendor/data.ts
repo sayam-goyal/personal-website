@@ -1,5 +1,7 @@
+import { cities, guests, orient, posts } from './expansionData';
 import { marvel } from './marvel';
-import type { Card, GemColor, Noble, Tier } from './types.js';
+import { wilds } from './wildsData';
+import type { Card, City, GemColor, Noble, Post, Tier } from './types.js';
 
 type Row = [
   tier: Tier,
@@ -154,12 +156,21 @@ export const NOBLES: Noble[] = NOBLE_ROWS.map((row, i) => ({
   requirement: { diamond: row[1], sapphire: row[2], emerald: row[3], ruby: row[4], onyx: row[5] },
 }));
 
-const classic = { cards: CARDS, nobles: NOBLES };
-export const variants = { marvel };
+type Catalog = { cards: Card[]; nobles: Noble[]; cities?: City[]; posts?: Post[] };
+const classic: Catalog = { cards: CARDS, nobles: NOBLES };
+// Both base-game expansions share one catalog, so their modules can be mixed.
+const expansions = {
+  cards: [...CARDS, ...orient(CARDS.length)],
+  nobles: [...NOBLES, ...guests(NOBLES.length)],
+  cities,
+  posts,
+};
+export const variants = { marvel, wilds, expansions };
 let active = classic;
 
 export function selectCatalog(variant: string) {
-  active = Object.hasOwn(variants, variant) ? variants[variant as keyof typeof variants] : classic;
+  const key = variant === 'sun' || variant === 'silk' ? 'expansions' : variant;
+  active = Object.hasOwn(variants, key) ? variants[key as keyof typeof variants] : classic;
 }
 
 export function nobleById(id: number): Noble {
@@ -169,3 +180,7 @@ export function nobleById(id: number): Noble {
   }
   return noble;
 }
+
+export const cityById = (id: number): City => active.cities![id];
+export const postById = (id: number): Post => active.posts![id];
+export const allPosts = (): Post[] => active.posts ?? [];
