@@ -72,6 +72,9 @@ function quote(p: Player, c: Card, plan: Plan) {
 }
 function suggest(p: Player, c: Card): Plan {
   const real = Object.fromEntries(gems.map((g) => [g, Math.min(dueOf(p, c, g), p.tokens[g])]));
+  // A wild worth two should cover two, so do not hand over a gem it could replace.
+  if (worth(p) === 2)
+    for (const g of gems) if ((dueOf(p, c, g) - real[g]) % 2 && real[g]) real[g]--;
   const { wilds } = quote(p, c, { real, give: 0, spent: [] });
   const give = Math.min(caravans(p).length, Math.ceil(Math.max(0, wilds - p.tokens.gold) / 2));
   const owned = gems.filter((g) => p.bonuses[g] > 0);
@@ -114,7 +117,7 @@ function slot(r: Room, id: number | null) {
   const choosing = mine && (row >= 0 || r.phase === 'fort');
   return card(id, affordable(r, id) && !choosing, false, {
     extra: f
-      ? `<span class="held" style="--seat:${seatColor(f[0])}" title="${escape(r.players[f[0]].name)}’s strongholds">${fort.repeat(f[1])}<i>${escape(r.players[f[0]].name.slice(0, 1))}</i></span>`
+      ? `<span class="held" style="--seat:${seatColor(f[0])}" title="${escape(r.players[f[0]].name)}’s strongholds">${fort.repeat(f[1])}<i>${escape([...r.players[f[0]].name][0])}</i></span>`
       : '',
     cls: `${choosing ? (legal ? 'choice' : 'faded') : ''} ${rivalFort(r, id) ? 'locked' : ''}`,
   });
@@ -137,7 +140,7 @@ function postTile(r: Room, id: number) {
   const mine = owners.includes(r.me);
   return `<button class="post ${mine ? 'mine' : ''}" data-post="${id}" title="${post.power}" aria-label="${post.name}. ${post.power}">
     ${emblem(id)}<span><strong>${post.short}</strong><span class="costs">${costs(post.requirement)}</span></span>
-    <span class="owners">${owners.map((i) => `<i style="--seat:${seatColor(i)}">${escape(r.players[i].name.slice(0, 1))}</i>`).join('')}</span></button>`;
+    <span class="owners">${owners.map((i) => `<i style="--seat:${seatColor(i)}">${escape([...r.players[i].name][0])}</i>`).join('')}</span></button>`;
 }
 
 const PHASES: Partial<Record<Room['phase'], string>> = {
@@ -226,7 +229,8 @@ function purchase(id: number, r: Room, host: Host, plan?: Plan) {
   const active = r.turn === r.me;
   const claiming =
     active && r.phase.startsWith('claim') && open(r, Number(r.phase.slice(5)) - 1).includes(id);
-  const conquering = active && r.phase === 'conquest';
+  const trio = r.forts?.[id];
+  const conquering = active && r.phase === 'conquest' && trio?.[0] === r.me && trio[1] === 3;
   const play = active && r.phase === 'play';
   const rival = rivalFort(r, id);
   plan ??= suggest(me, c);
@@ -280,6 +284,8 @@ function purchase(id: number, r: Room, host: Host, plan?: Plan) {
       short > 0
         ? `<p>Still short by ${Math.min(missing, short * worth(me))} ${short * worth(me) === 1 ? 'gem' : 'gems'}.</p>`
         : `<p class="bill">Pay ${bill || 'nothing · fully discounted'}</p>`;
+    const covers = (change: Partial<Plan>) =>
+      quote(me, c, { ...plan!, ...change }).gold <= me.tokens.gold;
     const rows = gems
       .filter((g) => dueOf(me, c, g) && me.tokens[g])
       .map((g) => {
@@ -289,7 +295,13 @@ function purchase(id: number, r: Room, host: Host, plan?: Plan) {
         actions['+' + g] = () => redraw({ real: { ...plan!.real, [g]: n + 1 } });
         return [
           most,
-          steps(`${gem(g)}<span>Gems used</span>`, `${n}`, g, n > 0, n < most),
+          steps(
+            `${gem(g)}<span>Gems used</span>`,
+            `${n}`,
+            g,
+            n > 0 && covers({ real: { ...plan!.real, [g]: n - 1 } }),
+            n < most,
+          ),
         ] as const;
       });
     const canSwap = short <= 0 && (wilds > 0 || me.tokens.gold > 0 || markets.length > 0);
@@ -299,7 +311,7 @@ function purchase(id: number, r: Room, host: Host, plan?: Plan) {
       actions['+give'] = () => redraw({ give: plan!.give + 1 });
     }
     if (canSwap && rows.length + markets.length)
-      pay += `<div class="steps">${rows.map(([, html]) => html).join('')}${markets.length ? steps(`<span class="lamp">${gem('gold')}${gem('gold')}</span><span>Lantern Markets given up</span>`, `${plan.give}`, 'give', plan.give > 0, plan.give < most) : ''}</div>`;
+      pay += `<div class="steps">${rows.map(([, html]) => html).join('')}${markets.length ? steps(`<span class="lamp">${gem('gold')}${gem('gold')}</span><span>Lantern Markets given up</span>`, `${plan.give}`, 'give', plan.give > 0 && covers({ give: plan.give - 1 }), plan.give < most) : ''}</div>`;
     if (worth(me) === 2 && gold + virtual)
       pay += `<p class="effect">${emblem(GOLD)} Lhasa: each wild covers two of one color.</p>`;
     actions.buy = () =>
@@ -447,6 +459,8 @@ function showPost(r: Room, id: number, host: Host) {
 }
 
 export const expansions: Addon = {
+  affordable,
+  counts,
   hint(r, mine) {
     if (!mine) {
       if (r.phase === 'fort') return 'Placing a stronghold';

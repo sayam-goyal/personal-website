@@ -363,7 +363,10 @@ verify($r['phase'] === 'gild');
 rejects($r, 'gild', ['index'=>0]);
 move($r, 'gild', ['index'=>8]);
 verify($r['players'][0]['tokens']['gold'] === 1 && $r['players'][0]['reserved'] === []);
-$r = crowned(7); // two from the bag, gold included
+$r = crowned(7); // up to two from the bag, gold included
+verify($r['phase'] === 'bag');
+foreach ([-1, 3, '2', null] as $bad) rejects($r, 'bag', ['count'=>$bad]);
+move($r, 'bag', ['count'=>2]);
 verify($r['turn'] === 1 && count($r['bag']) === 1 && array_sum($r['players'][0]['tokens']) === 3);
 $r = crowned(8); // up to four that match, with no privilege for the rival
 verify($r['phase'] === 'set');
@@ -405,8 +408,23 @@ verify($r['phase'] === 'royal');
 move($r, 'royal', ['royal'=>11]);
 verify($r['phase'] === 'over' && $r['winners'] === [0]);
 
+// Without a matching token left, the flexible match may be declined. With one, it may not.
+$r = table();
+board($r, ['ruby','gold']);
+hire($r, 0, FORGE_MATCH);
+$r['phase'] = 'match';
+$r['match'] = 'diamond';
+move($r, 'match', ['indices'=>[]]);
+verify($r['turn'] === 1 && array_sum($r['players'][0]['tokens']) === 0);
+$r = table();
+board($r, ['ruby','diamond']);
+hire($r, 0, FORGE_MATCH);
+$r['phase'] = 'match';
+$r['match'] = 'diamond';
+rejects($r, 'match', ['indices'=>[]]);
+
 // --- Timeouts: every pending choice resolves and the turn passes ---------------------------------------
-foreach (['second','draft','recruit','gild','set','haul','tricks','peek','match','steal','royal','return'] as $phase) {
+foreach (['second','draft','recruit','gild','set','haul','bag','tricks','peek','match','steal','royal','return'] as $phase) {
     $r = table();
     board($r, ['ruby','ruby','pearl','glass','gold','onyx']);
     $r['phase'] = $phase;

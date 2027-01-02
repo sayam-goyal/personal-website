@@ -1,4 +1,4 @@
-import type { Color, Player, Room } from './types';
+import type { Color, Cost, Player, Room } from './types';
 
 // What the shared table lends to an expansion.
 export interface Host {
@@ -29,6 +29,9 @@ export interface Addon {
   note(r: Room, p: Player): string;
   // Extra lines in the standard card dialog.
   detail?(r: Room, id: number): string;
+  // Games whose cards cost or count differently from the base game.
+  affordable?(r: Room, id: number): boolean;
+  counts?(p: Player): Cost;
 }
 export const button = (label: string, key: string, off = false, cls = 'primary') =>
   `<button class="${cls}" data-do="${key}" ${off ? 'disabled' : ''}>${label}</button>`;

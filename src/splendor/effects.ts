@@ -1005,6 +1005,8 @@ interface Scene {
 // Capture old positions before the board is re-rendered. Never replay a backlog on reconnect.
 export function prepareEffects(before: Room | undefined, after: Room): Scene | undefined {
   if (!before || after.phase === 'lobby' || document.hidden) return;
+  // The table may have moved on to a different game while this device was asleep.
+  if (before.phase !== 'lobby' && before.variant !== after.variant) return;
   if (before.phase === 'lobby') return opening();
   const moves = after.log.filter(
     (m): m is Move => typeof m !== 'string' && m.version > before.version,

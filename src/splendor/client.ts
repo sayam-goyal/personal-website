@@ -73,8 +73,13 @@ function notify(message: string, persist = false) {
 }
 
 function show(title: string, body: string) {
+  // Adjusting a payment redraws the dialog, so put the keyboard back where it was.
+  const key = dialog.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.do
+    : undefined;
   dialog.innerHTML = `<div class="dialoghead"><h2 id="dialog-title">${title}</h2>${room && myTurn() && room.phase !== 'lobby' ? turnClock(room) : ''}<button class="close" aria-label="Close" data-action="close">×</button></div>${body}`;
   if (!dialog.open) dialog.showModal();
+  if (key) dialog.querySelector<HTMLElement>(`[data-do="${key}"]`)?.focus({ preventScroll: true });
 }
 
 const settingsButton = `<button class="secondary settings" data-action="settings" aria-label="Settings" title="Settings">
@@ -125,10 +130,12 @@ function instructions() {
     wilds: wildsGuide,
   };
   if (guide[variant]) return show(edition(variant)[0], guide[variant]);
+  // An invitation page has no switches yet, so describe the whole box.
+  const shown = moduleInput(variant);
   if (hasModules(variant))
     return show(
       edition(variant)[0],
-      expansionGuide(variant, room?.modules ?? moduleInput(variant) ?? undefined),
+      expansionGuide(variant, room?.modules ?? (shown?.length ? shown : undefined)),
     );
   show(
     'How to play',
@@ -162,6 +169,7 @@ function entry(join = false, variant = 'classic') {
 }
 
 function lobby(r: Room) {
+  clearTimeout(waiting);
   if (first >= r.players.length) first = 0;
   shell(`<p class="subtitle">${edition(r.variant)[0]} · ${r.players.length} of ${edition(r.variant)[1]} seated</p>
     <section class="panel lobby">
@@ -189,7 +197,7 @@ function lobby(r: Room) {
     ${r.players.length < edition(r.variant)[1] ? action('Copy invite link', 'copy', r.players.length === 1) : ''}
     ${
       r.me === 0 && r.players.length > 1
-        ? `<label class="first">Goes first <select id="first">${r.players.map((p, i) => `<option value="${i}" ${i === first ? 'selected' : ''}>${escape(p.name)}</option>`).join('')}</select></label>${action('Start game', 'start', true)}`
+        ? `<label class="first">Goes first <select id="first">${r.players.map((p, i) => `<option value="${i}" ${i === first ? 'selected' : ''}>${escape(p.name)}</option>`).join('')}<option value="-1" ${first < 0 ? 'selected' : ''}>Random</option></select></label>${action('Start game', 'start', true)}`
         : `<p>${r.me === 0 ? 'Waiting for at least one friend…' : 'Waiting for the host to start…'}</p>`
     }</section>
     <a href="./">Back to home</a>`);
@@ -208,8 +216,9 @@ function payment(id: number) {
 }
 const count = (pieces: Color[], c: Color) => pieces.filter((x) => x === c).length;
 const affordable = (id: number) => count(payment(id), 'gold') <= mine().tokens.gold;
-const eligible = (id: number) =>
-  gems.every((c) => mine().bonuses[c] >= nobleById(id).requirement[c]);
+// Some expansions count cards rather than bonuses toward a noble.
+const toward = () => addon()?.counts?.(mine()) ?? mine().bonuses;
+const eligible = (id: number) => gems.every((c) => toward()[c] >= nobleById(id).requirement[c]);
 
 function playerPanel(p: Player, i: number) {
   const r = room!;
@@ -225,7 +234,7 @@ function playerPanel(p: Player, i: number) {
     <div class="inventory"><span></span>${colors.map((c) => gem(c)).join('')}
     <small>Tokens</small>${colors.map((c) => `<span data-token="${c}" class="${!p.tokens[c] ? 'zero' : ''}">${p.tokens[c]}</span>`).join('')}
     <small>Bonus</small>${gems.map((c) => `<span data-bonus="${c}" class="${!p.bonuses[c] ? 'zero' : ''}">${p.bonuses[c]}</span>`).join('')}<span class="zero">–</span></div>
-    ${own && p.reserved.length ? `<div class="reserved">${p.reserved.map((id) => card(id!, affordable(id!))).join('')}</div>` : ''}</section>`;
+    ${own && p.reserved.length ? `<div class="reserved">${p.reserved.map((id) => card(id!, addon()?.affordable?.(r, id!) ?? affordable(id!))).join('')}</div>` : ''}</section>`;
 }
 
 function market(r: Room) {
@@ -322,7 +331,9 @@ function results() {
             Number(r.winners.includes(r.players.indexOf(b))) -
               Number(r.winners.includes(r.players.indexOf(a))) ||
             b.score - a.score ||
-            a.cards.length - b.cards.length,
+            (isWilds()
+              ? b.grown!.length - a.grown!.length || b.cards.length - a.cards.length
+              : a.cards.length - b.cards.length),
         )
         .map(
           (p) =>
@@ -532,8 +543,8 @@ function inspectNoble(id: number) {
         ? 'You qualify for a visit at the end of your turn.'
         : 'Still needed · ' +
           gems
-            .filter((c) => mine().bonuses[c] < n.requirement[c])
-            .map((c) => chip(c, n.requirement[c] - mine().bonuses[c]))
+            .filter((c) => toward()[c] < n.requirement[c])
+            .map((c) => chip(c, n.requirement[c] - toward()[c]))
             .join(' ')
     }</p>`,
   );
@@ -570,7 +581,10 @@ const handlers: Record<string, () => void> = {
   rules: instructions,
   copy: copyLink,
   results,
-  start: () => send('start', { first }),
+  start: () =>
+    send('start', {
+      first: first < 0 ? Math.floor(Math.random() * room!.players.length) : first,
+    }),
   rematch: () => send('rematch'),
   close: () => dialog.close(),
   clear: () => {
@@ -646,6 +660,12 @@ app.addEventListener('change', (e) => {
   }
   if (el.id === 'first') first = Number(el.value);
 });
+// Reveal a rejected field that sits inside a folded section.
+app.addEventListener(
+  'invalid',
+  (e) => (e.target as Element).closest('details')?.setAttribute('open', ''),
+  true,
+);
 app.addEventListener('submit', (e) => {
   e.preventDefault();
   const name = String(new FormData(e.target as HTMLFormElement).get('name')).trim();
@@ -676,7 +696,7 @@ const reopen: Partial<Record<Room['phase'], string>> = {
   grow: 'Choose who grows',
 };
 dialog.addEventListener('close', () => {
-  if (dialog.open || !room || !myTurn() || pending) return;
+  if (dialog.open || !room || !myTurn()) return;
   if (room.board || !reopen[room.phase]) return;
   const label = isMarvel() && room.phase === 'noble' ? 'Choose a location' : reopen[room.phase]!;
   tray(action(label, 'continue', true));
@@ -740,7 +760,12 @@ async function send(action: string, data: Record<string, unknown> = {}) {
     selectCatalog(r.variant || 'classic');
     syncMotion();
     syncClock(r, refresh);
-    const effects = prepareEffects(room, r);
+    let effects: ReturnType<typeof prepareEffects>;
+    try {
+      effects = prepareEffects(room, r);
+    } catch {
+      // Carry on without them.
+    }
     // The chime follows the move that led here instead of competing with it.
     if (
       r.me === r.turn &&
@@ -758,7 +783,11 @@ async function send(action: string, data: Record<string, unknown> = {}) {
     if (r.phase === 'lobby') lobby(r);
     else table(r);
     hold = 0;
-    effects?.play();
+    try {
+      effects?.play();
+    } catch {
+      // A visual slip must never hold up the game.
+    }
   } catch (err) {
     if (current !== generation) return;
     const message =

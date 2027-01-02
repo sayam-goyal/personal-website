@@ -687,7 +687,7 @@ const scripts = {
     assert.equal(t.room().players[0].forgers.length, 1);
     await claim('gild', () => t.act(0, tile(where('gold'))));
     assert.equal(t.room().players[0].tokens.gold, 1);
-    await claim('bag');
+    await claim('bag', () => t.act(0, bar('draw2')));
     await claim('set', async () => {
       await a.click(tile(where('ruby')));
       await a.click(tile(where('ruby', 1)));
@@ -721,6 +721,7 @@ const scripts = {
       const { phase } = t.room();
       if (phase === 'steal') await t.act(0, 'dialog .choices button');
       else if (['set', 'haul'].includes(phase)) await t.act(0, bar('skip'));
+      else if (phase === 'bag') await t.act(0, bar('draw0'));
       else if (phase === 'gild') await t.act(0, tile(where('gold')));
       else if (phase === 'recruit') await t.act(0, '[data-guild-deck]', ask('go'));
       else if (phase === 'draft') await t.act(0, '[data-duel-deck="1"]', ask('confirm'));
@@ -756,6 +757,43 @@ const scripts = {
       } finally {
         await table.close();
       }
+    }
+    // A device that slept through a rematch wakes up at a different game and carries on.
+    const table = new Table('asleep', 'classic');
+    try {
+      const [, b] = await table.open();
+      await table.start();
+      await b.route('**/api.php', (route) => route.abort());
+      const call = (action, data = {}) =>
+        table.pages[0].evaluate(
+          async ([id, version, action, data]) => {
+            const token = localStorage.getItem('seat:' + id);
+            const r = await fetch('./api.php', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id, token, version, action, ...data }),
+            });
+            return r.status;
+          },
+          [table.id, table.room().version, action, data],
+        );
+      const r = table.room();
+      r.phase = 'over';
+      fs.writeFileSync(table.file(), JSON.stringify(r));
+      assert.equal(await call('rematch'), 200);
+      assert.equal(await call('switch', { variant: 'forgers' }), 200);
+      assert.equal(await call('start', { first: 0 }), 200);
+      assert.equal(
+        await call('take', { indices: [table.room().board.findIndex((c) => c !== 'gold')] }),
+        200,
+      );
+      await b.unroute('**/api.php');
+      await b.waitForSelector('.duel-layout');
+      await b.waitForFunction(() =>
+        document.querySelector('.turn').textContent.includes('Your turn'),
+      );
+    } finally {
+      await table.close();
     }
     t.errors.length = 0;
   },

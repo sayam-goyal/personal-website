@@ -90,6 +90,7 @@ export type Phase =
   | 'draft'
   | 'recruit'
   | 'gild'
+  | 'bag'
   | 'set'
   | 'haul'
   | 'tricks'

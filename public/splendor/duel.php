@@ -5,8 +5,8 @@ require_once __DIR__.'/forgers.php';
 
 // With the board's token legend at the bottom, the spiral starts upward.
 const DUEL_SPIRAL = [12,7,8,13,18,17,16,11,6,1,2,3,4,9,14,19,24,23,22,21,20,15,10,5,0];
-// Phases that wait for the active player. The last seven only occur with The Counterfeiters.
-const DUEL_PENDING = ['match', 'steal', 'second', 'draft', 'recruit', 'gild', 'set', 'haul', 'peek'];
+// Phases that wait for the active player. The last eight only occur with The Counterfeiters.
+const DUEL_PENDING = ['match', 'steal', 'second', 'draft', 'recruit', 'gild', 'set', 'haul', 'bag', 'peek'];
 
 function duelDeal(array &$room, int $first, array $catalog): void {
     checkMove(count($room['players']) === 2 && isset($room['players'][$first]));
@@ -239,17 +239,19 @@ function duelPlay(array &$r, int $me, array $move, array $catalog): void {
         duelBuy($r, $move, $catalog);
     } elseif ($phase === 'match' && $action === 'match') {
         $indices = $move['indices'] ?? [$index];
-        checkMove(is_array($indices) && array_is_list($indices) && count($indices) >= 1 && count($indices) <= 2);
+        checkMove(is_array($indices) && array_is_list($indices) && count($indices) <= 2);
+        // Without a matching token on the board, the counterfeiter's offer may be declined.
+        checkMove($indices || !in_array($r['match'], $r['board'], true), 'Take a matching token.');
         $flexible = forgerFlexible($r);
         $taken = [];
         foreach ($indices as $i) $taken[] = duelPick($r, $i);
-        if ($taken !== [$r['match']]) {
+        if ($taken && $taken !== [$r['match']]) {
             checkMove($flexible && (count($taken) === 1 || $taken === [$r['match'], $r['match']]));
             $r['used'][] = FORGE_MATCH;
         }
         unset($r['match']);
         $r['phase'] = 'play';
-        duelLog($r, 'took '.implode(', ', $taken).' from the board');
+        if ($taken) duelLog($r, 'took '.implode(', ', $taken).' from the board');
     } elseif ($phase === 'steal' && $action === 'steal') {
         $color = $move['color'] ?? null;
         checkMove($color !== 'gold');

@@ -51,7 +51,7 @@ const powers: Record<DuelEffect, string> = {
   draft: 'Reserve a jewel without taking gold.',
   recruit: 'Take a counterfeiter for free, face up or from the deck.',
   gild: 'Take a gold token from the board.',
-  bag: 'Draw two tokens from the bag at random.',
+  bag: 'Draw up to two tokens from the bag at random.',
   set: 'Take up to four matching gems, pearls or glass from the board.',
   haul: 'Take any three gems, pearls or glass from the board.',
   color9: 'Win with 9 points in one color instead of 10.',
@@ -131,6 +131,7 @@ export function duelBoard(r: Room, { send, show, soon }: Host) {
   let selected: number[] = [],
     gold = -1,
     scroll = false;
+  const refill = Math.min(r.bag!, board.filter((c) => !c).length);
   const disabled = (v: boolean) => (v ? 'disabled' : '');
   function modal(title: string, html: string, actions: Record<string, () => void>) {
     show(title, html);
@@ -147,7 +148,7 @@ export function duelBoard(r: Room, { send, show, soon }: Host) {
       !preview && !drafting && affordable(cost) && (bonus !== 'wild' || options.length > 0);
     return `<${tag} class="duel-jewel t${tier} ${color} ${buyable ? 'can-buy' : ''}" ${preview ? '' : 'data-duel-jewel="' + id + '"'} title="${powers[effect]}">
     ${ornament(card)}${tier === 3 ? '<span class="foil"></span>' : ''}
-    <span class="duel-head"><b>${points || ''}</b><span class="duel-crowns">${icon('crown').repeat(crowns)}</span>
+    <span class="duel-head"><b>${points || ''}</b><span class="duel-crowns" ${crowns ? `role="img" aria-label="${crowns} ${crowns === 1 ? 'crown' : 'crowns'}"` : ''}>${icon('crown').repeat(crowns)}</span>
     ${color === 'wild' ? '<i title="Copy a bonus">✦</i>' : color !== 'none' ? stone(color).repeat(quantity) : ''}</span>
     <span class="duel-power">${symbol(effect)}</span>
     <span class="duel-price">${priceTag(cost)}</span>
@@ -384,9 +385,12 @@ export function duelBoard(r: Room, { send, show, soon }: Host) {
           most: bold ? 2 : 1,
           now: !bold,
           verb: 'Take',
-          hint: bold
-            ? `Take two ${names[r.match!]} tokens, or any one`
-            : 'Take a ' + names[r.match!] + ' token',
+          skip: !board.includes(r.match!),
+          hint: !board.includes(r.match!)
+            ? 'No match left. Take any one token?'
+            : bold
+              ? `Take two ${names[r.match!]} tokens, or any one`
+              : 'Take a ' + names[r.match!] + ' token',
           fits: (next) => all(next, r.match) || (bold && next.length === 1),
           take: (indices) => send('match', { indices }),
         };
@@ -445,6 +449,7 @@ export function duelBoard(r: Room, { send, show, soon }: Host) {
     draft: 'Reserve a jewel for free',
     second: 'Reserve one more for the same gold?',
     recruit: 'Take a counterfeiter for free',
+    bag: 'Draw up to two tokens from the bag',
     tricks: 'Use a counterfeiter, or end your turn',
     peek: 'Keep one jewel',
     over: 'Game finished',
@@ -485,27 +490,32 @@ export function duelBoard(r: Room, { send, show, soon }: Host) {
       : first
         ? button(first[0], 'open') +
           (r.phase === 'tricks' ? button('End turn', 'done', false, 'secondary') : '')
-        : n || gold >= 0 || scroll
-          ? button(scroll && !n ? 'Cancel' : 'Clear', 'clear', false, 'secondary') +
-            (n ? button(pick!.verb + ' ' + n, 'take') : '') +
-            (n && play && !scroll && canSpend && n <= (double ? 2 : 1)
-              ? button(icon('scroll') + ' Spend 1', 'spend', false, 'secondary')
-              : '')
-          : pick?.skip
-            ? button('Skip', 'skip', false, 'secondary')
-            : play
-              ? button('Refill · ' + r.bag, 'refill', !r.bag || !!r.replenished, 'secondary') +
-                button(
-                  icon('scroll') + ' Privilege · ' + me.privileges,
-                  'scroll',
-                  !canSpend,
-                  'secondary',
-                )
-              : '';
+        : r.phase === 'bag'
+          ? button('Draw 2', 'draw2', r.bag! < 2) +
+            button('Draw 1', 'draw1', false, 'secondary') +
+            button('None', 'draw0', false, 'secondary')
+          : n || gold >= 0 || scroll
+            ? button(scroll && !n ? 'Cancel' : 'Clear', 'clear', false, 'secondary') +
+              (n ? button(pick!.verb + ' ' + n, 'take') : '') +
+              (n && play && !scroll && canSpend && n <= (double ? 2 : 1)
+                ? button(icon('scroll') + ' Spend 1', 'spend', false, 'secondary')
+                : '')
+            : pick?.skip
+              ? button('Skip', 'skip', false, 'secondary')
+              : play
+                ? button('Refill · ' + refill, 'refill', !refill || !!r.replenished, 'secondary') +
+                  button(
+                    icon('scroll') + ' Privilege · ' + me.privileges,
+                    'scroll',
+                    !canSpend,
+                    'secondary',
+                  )
+                : '';
     bar.innerHTML = `<small aria-live="polite">${hint}</small><div>${html}</div>`;
     wire(bar, {
       open: () => first![1](),
       done: () => send('done'),
+      ...Object.fromEntries([0, 1, 2].map((n) => ['draw' + n, () => send('bag', { count: n })])),
       skip: () => pick!.take([]),
       clear: () => {
         gold = -1;
@@ -522,7 +532,7 @@ export function duelBoard(r: Room, { send, show, soon }: Host) {
       refill: () =>
         modal(
           'Refill the board?',
-          `<p>Place ${r.bag} tokens from the bag. Your opponent gains one privilege. You can still take your main action.</p>` +
+          `<p>Place ${refill} ${refill === 1 ? 'token' : 'tokens'} from the bag. Your opponent gains one privilege. You can still take your main action.</p>` +
             button('Refill', 'yes'),
           { yes: () => send('replenish') },
         ),

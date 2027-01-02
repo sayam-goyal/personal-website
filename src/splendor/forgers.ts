@@ -64,19 +64,24 @@ export function bill(p: Player, price: Price, { uses, swapped }: Plan) {
   pieces.push(...Array<Token>(gold).fill('gold'));
   return { due, pieces, gold, short: gold - p.tokens.gold };
 }
-// Pay with plain tokens, and bring in glassware only where it saves gold.
+// Pay with plain tokens, and bring in glassware only where it saves gold. Equal plans go to the
+// one that spends the fewest tokens.
 export function suggest(r: Room, p: Player, price: Price): Plan {
   const options: Use[] = converters(r, p).flatMap((id): Use[] =>
     forgery.forgers[id].convert!.color ? [[id]] : gems.map((c): Use => [id, c]),
   );
   let best: Use[] = [];
-  let least = bill(p, price, { uses: [], swapped: {} }).gold;
+  const plain = bill(p, price, { uses: [], swapped: {} });
+  let [least, fewest] = [plain.gold, Infinity];
+  if (!least) return { uses: [], swapped: {} };
+  let budget = 3000;
   const look = (uses: Use[], from: number) => {
-    for (let i = from; i < options.length && least; i++) {
+    for (let i = from; i < options.length && budget-- > 0; i++) {
       const next = [...uses, options[i]];
       if (!owed(p, price, next)) continue;
-      const { gold } = bill(p, price, { uses: next, swapped: {} });
-      if (gold < least) [best, least] = [next, gold];
+      const { gold, pieces } = bill(p, price, { uses: next, swapped: {} });
+      if (gold < least || (gold === least && pieces.length < fewest))
+        [best, least, fewest] = [next, gold, pieces.length];
       look(next, i);
     }
   };
@@ -95,8 +100,11 @@ export function adjust(
 ) {
   const now = bill(p, price, plan);
   const actions: Record<string, () => void> = {};
-  const works = (uses: Use[]) =>
-    !!owed(p, price, uses) && bill(p, price, { uses, swapped: {} }).short <= Math.max(0, now.short);
+  // A use is on offer whenever its glass can be paid, even if the whole bill is not covered yet.
+  const works = (uses: Use[]) => {
+    const due = owed(p, price, uses);
+    return !!due && due.glass <= (p.tokens.glass ?? 0) + p.tokens.gold;
+  };
   const rows = covered.flatMap((c) => {
     const most = Math.min(now.due[c], p.tokens[c] ?? 0);
     const kept = Math.min(plan.swapped[c] ?? 0, most);
@@ -114,7 +122,7 @@ export function adjust(
     const without = plan.uses.filter((u) => u !== used[used.length - 1]);
     const label = `<span class="guild-icon">${contraption(id)}</span><span><strong>${name}</strong>${convert!.glass} glass → ${convert!.worth} ${convert!.color ? stone(convert!.color) : 'of a color'}</span>`;
     actions['-' + id] = () => redraw({ uses: without, swapped: {} });
-    const less = used.length > 0 && works(without);
+    const less = used.length > 0;
     if (convert!.color) {
       const next: Use[] = [...plan.uses, [id]];
       if (!used.length && !works(next)) continue;
@@ -157,7 +165,7 @@ export function forgerCard(
 ) {
   const { name, when, power } = forgery.forgers[id];
   const tag = preview ? 'div' : 'button';
-  return `<${tag} class="forger ${affordable ? 'can-buy' : ''} ${cls}" ${preview ? '' : `data-forger="${id}"`} aria-label="${name}. ${when}: ${power}">
+  return `<${tag} class="forger ${affordable ? 'can-buy' : ''} ${cls}" ${preview ? '' : `data-forger="${id}"`} aria-label="${name}. ${when}: ${power}${price && ` Costs ${[...price.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]).join(', ')}`}">
     ${contraption(id)}<span class="forger-text"><strong>${name}</strong><em>${when}</em><small>${power}</small></span>
     <span class="forger-price">${price}</span></${tag}>`;
 }

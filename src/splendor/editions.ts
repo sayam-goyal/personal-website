@@ -94,11 +94,11 @@ ${
 <small>Splendor by Marc André · Space Cowboys</small></div>`;
 };
 export const wildsGuide = `<div class="guide"><p>Reach <strong>18 points</strong> to start the last round. Highest score wins, then most creatures grown, then most friends.</p>
-<h3>Take one action</h3><p>Gather three different charms, or two of a kind from a pile of four or more. Or reserve a creature and take a moon charm, which stands in for any other. Or befriend a creature by paying its charms. Each friend makes later ones cheaper.</p>
+<h3>Take one action</h3><p>Gather three different charms, or two of a kind from a pile of four or more. Or reserve a creature and take a moon charm, which stands in for any other. Or befriend a creature by paying its charms. Each friend makes later ones cheaper. Hold up to ten charms and three reservations.</p>
 <h3>Help one grow</h3><p>At the end of your turn, one creature may grow for free. You need the bonuses shown by its ▲, and its next stage must be on the table or in your hand. Charms do not count, only bonuses. The younger creature is tucked away and stops scoring.</p>
 <h3>Rare and legendary friends</h3><p>They need a real moon charm and cannot be reserved. Each gives a double bonus and counts as two when helping others grow.</p>
 <small>An original creature set. Rules adapted from Splendor by Marc André.</small></div>`;
-export const forgersGuide = `<div class="guide"><p>Everything from Duel still applies. Win with <strong>20 points, 10 crowns, or 10 points in one color</strong>.</p>
+export const forgersGuide = `<div class="guide"><p>Everything from Duel still applies. Win with <strong>20 points, 10 crowns, or 10 points in one color</strong>. Two Royals lower the crown or color goal to 9.</p>
 <h3>Glassware</h3><p>Four purple glass tokens join the bag. Take them in a line or with a privilege, like gems. Three glass in one line gives your rival a privilege. Gold can stand in for glass.</p>
 <h3>Hire a counterfeiter</h3><p>A new main action: pay glass and gems for one of the three on show. Your jewel bonuses lower the gem part of the price. They cannot be reserved. Each one works once per turn.</p>
 <h3>End-of-turn tricks</h3><p>Some counterfeiters offer a deal after your main action, before the ten-token limit: another turn, a theft, a Royal, or a look at three hidden cards.</p>

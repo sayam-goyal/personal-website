@@ -36,9 +36,13 @@ type Cue = Move['action'] | 'select' | 'deal' | 'turn' | Spectacle;
 export function playSound(cue: Cue, delay = 0) {
   if (!enabled || !context || !output || (document.hidden && cue !== 'turn')) return;
   if (Object.hasOwn(spectacles, cue)) {
-    spectacles[cue as Spectacle](stageFor(context, output), context.currentTime + delay / 1000);
+    spectacles[cue as Spectacle](
+      stageFor(context, output),
+      context.currentTime + Math.max(0, delay) / 1000,
+    );
     return;
   }
+  delay = Math.max(0, delay);
   const ctx = context;
   const rate = ctx.sampleRate;
   const buffer = ctx.createBuffer(1, Math.ceil(rate * 0.44), rate);

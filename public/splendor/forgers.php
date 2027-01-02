@@ -125,14 +125,10 @@ function forgerRoyal(array &$r, string $effect): void {
         'recruit' => $r['forgerDeck'] || array_filter($r['forgers'], 'is_int'),
         'gild' => in_array('gold', $r['board'], true),
         'set', 'haul' => forgerLoose($r),
+        'bag' => (bool) $r['bag'],
         default => false,
     };
     if ($open) $r['phase'] = $effect;
-    if ($effect !== 'bag' || !$r['bag']) return;
-    shuffle($r['bag']);
-    $drawn = array_splice($r['bag'], 0, 2);
-    foreach ($drawn as $c) $r['players'][$r['turn']]['tokens'][$c]++;
-    duelLog($r, 'drew '.implode(', ', $drawn).' from the bag');
 }
 
 // End-of-turn offers the player can afford right now, before the token limit is checked.
@@ -226,6 +222,14 @@ function forgerPlay(array &$r, array $move, array $catalog): bool {
         checkMove($phase === 'haul' || count(array_unique($taken)) <= 1, 'Those tokens must all match.');
         $r['phase'] = 'play';
         if ($taken) duelLog($r, 'took '.implode(', ', $taken).' from the board');
+    } elseif ($phase === 'bag' && $action === 'bag') {
+        $count = $move['count'] ?? null;
+        checkMove(is_int($count) && $count >= 0 && $count <= 2, 'Draw up to two tokens.');
+        shuffle($r['bag']);
+        $drawn = array_splice($r['bag'], 0, $count);
+        foreach ($drawn as $c) $p['tokens'][$c]++;
+        $r['phase'] = 'play';
+        if ($drawn) duelLog($r, 'drew '.implode(', ', $drawn).' from the bag');
     } elseif ($phase === 'tricks' && $action === 'trick') {
         forgerTrick($r, $move, $catalog);
     } elseif ($phase === 'tricks' && $action === 'done') {
@@ -255,6 +259,7 @@ function forgerDefault(array $r): array {
     return match ($r['phase']) {
         'tricks' => ['action' => 'done'],
         'second' => ['action' => 'pass'],
+        'bag' => ['action' => 'bag', 'count' => 2],
         'draft' => ['action' => 'draft'] + ($jewels ? ['card' => $jewels[0]]
             : ['tier' => array_key_first(array_filter($r['decks'])) + 1]),
         'recruit' => ['action' => 'recruit', 'forger' => array_values(array_filter($r['forgers'], 'is_int'))[0] ?? null],

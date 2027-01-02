@@ -226,6 +226,7 @@ function expansionBuy(array &$room, array $move, array $pieces, array $catalog, 
         payToll($p, $spent, $card['toll'], $cards);
     } else payPrice($room, $p, $card, $pieces, $spent, $cards);
     gainCard($p, $card, $move['pair'] ?? null, $catalog);
+    $p['bought'] = ($p['bought'] ?? 0) + 1;
     recordMove($room, 'buy', ['card' => $id, 'hand' => $hand, 'pieces' => $pieces]
         + ($spent ? ['spent' => $spent] : [])
         + ($card['bonus'] === 'wild' ? ['pair' => $move['pair']] : [])
@@ -351,7 +352,9 @@ function closeTurn(array &$room, array $catalog, ?int $choice = null): void {
     $best = null;
     foreach ($room['players'] as $i => $player) {
         if ($cities && !reachesCity($room, $player, $catalog)) continue;
-        $rank = [$player['score'], -count($player['cards'])];
+        // Cities compare the cards in front of each player. Otherwise only purchases count.
+        $held = count($player['cards']);
+        $rank = [$player['score'], -($cities ? $held : $player['bought'] ?? $held)];
         if ($best === null || $rank > $best) {
             $best = $rank;
             $room['winners'] = [];
@@ -497,6 +500,8 @@ function expansionPlay(array &$room, int $me, array $move, array $catalog): void
         transfer($p['tokens'], $room['bank'], $back);
         recordMove($room, 'return', ['pieces' => $back]);
     }
+    // Reserved cards are replaced at once. Only purchases leave their gap until the turn is done.
+    if ($action === 'reserve') refill($room);
     continueTurn($room, $catalog, $conquest);
     trimLog($room);
 }
