@@ -22,8 +22,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Upload static files over SFTP
-        timeout-minutes: 4
+      - name: Upload build over verified SSH
+        timeout-minutes: 5
         env:
           SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
           SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}

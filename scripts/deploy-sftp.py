@@ -1,14 +1,10 @@
-"""Upload static output with a dedicated SSH key and a pinned server host key."""
+"""Upload build output in a single archive with a dedicated SSH key and pinned host key."""
 import os
 from pathlib import Path
+import shlex
 import subprocess
+import tarfile
 import tempfile
-
-
-def quote(value):
-    if any(c in value for c in ('\n', '\r', '\x00')):
-        raise ValueError('Control characters are not allowed in SFTP paths')
-    return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
 def main():
@@ -25,29 +21,33 @@ def main():
     source = Path('dist').resolve()
     if not (source / 'index.html').is_file():
         raise ValueError('Build output is missing; run npm run build first')
-    commands = ['cd ' + quote(destination)]
-    directories = sorted((p for p in source.rglob('*') if p.is_dir()), key=lambda p: (len(p.parts), str(p)))
-    commands += ['-mkdir ' + quote(p.relative_to(source).as_posix()) for p in directories]
-    files = sorted((p for p in source.rglob('*') if p.is_file() and not any(part.startswith('.') for part in p.relative_to(source).parts)), key=lambda p: (p.suffix == '.html', str(p)))
-    commands += ['put ' + quote(str(p)) + ' ' + quote(p.relative_to(source).as_posix()) for p in files]
-    commands.append('bye')
+    files = sorted(
+        (p for p in source.rglob('*') if p.is_file() and not any(part.startswith('.') for part in p.relative_to(source).parts)),
+        key=lambda p: (p.suffix == '.html', str(p)),
+    )
     with tempfile.TemporaryDirectory(prefix='hostinger-deploy-') as directory:
         key = Path(directory) / 'deploy_key'
         key.write_text(os.environ['SSH_PRIVATE_KEY'].strip() + '\n')
         key.chmod(0o600)
-        batch = Path(directory) / 'upload.sftp'
-        batch.write_text('\n'.join(commands) + '\n')
-        print(f'Uploading {len(files)} files over SFTP with verified server identity.', flush=True)
-        subprocess.run([
-            'sftp', '-F', '/dev/null', '-P', port, '-i', str(key), '-b', str(batch),
-            '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
-            '-o', 'StrictHostKeyChecking=yes',
-            '-o', 'UserKnownHostsFile=' + str(Path('.github/hostinger_known_hosts').resolve()),
-            '-o', 'HostKeyAlgorithms=ssh-ed25519',
-            '-o', 'ConnectTimeout=15', '-o', 'ConnectionAttempts=1',
-            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2',
-            user + '@' + host,
-        ], check=True, timeout=180)
+        archive = Path(directory) / 'site.tar.gz'
+        with tarfile.open(archive, 'w:gz') as tar:
+            for path in files:
+                tar.add(path, arcname=path.relative_to(source).as_posix(), recursive=False)
+        size_mb = archive.stat().st_size / (1024 * 1024)
+        print(f'Uploading {len(files)} files ({size_mb:.1f} MB compressed) over verified SSH.', flush=True)
+        remote_cmd = 'set -eu; tar -xzf - --no-same-owner -C ' + shlex.quote(destination)
+        with archive.open('rb') as stream:
+            subprocess.run([
+                'ssh', '-F', '/dev/null', '-p', port, '-i', str(key),
+                '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+                '-o', 'StrictHostKeyChecking=yes',
+                '-o', 'UserKnownHostsFile=' + str(Path('.github/hostinger_known_hosts').resolve()),
+                '-o', 'HostKeyAlgorithms=ssh-ed25519',
+                '-o', 'ConnectTimeout=15', '-o', 'ConnectionAttempts=1',
+                '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2',
+                user + '@' + host,
+                remote_cmd,
+            ], stdin=stream, check=True, timeout=180)
     print('Upload complete. Existing remote files and .htaccess were preserved.', flush=True)
 
 
