@@ -46,11 +46,18 @@ Keep a post at `src/content/blog/my-post/index.md` and its images beside it. Emb
 
 ## Deploy to Hostinger
 
-The output is static. Do not upload raw source files or `node_modules` to `public_html`.
+> **Deployment policy (for agents and contributors):** Always publish website updates through **GitHub commits/PRs to `main`**. Do **not** upload files directly from a local machine over SSH, SFTP, SCP, `tar | ssh`, or ad-hoc release scripts — even if `~/.ssh/sayamgoyal_hostinger_deploy` is present locally. Direct uploads cause the live site and `main` to drift out of sync, which breaks collaboration and risks a later GitHub Actions deploy overwriting manual changes.
+>
+> - **Updates & releases:** Commit changes and push to `main` (or open a pull request against `main` for review). Merging/pushing to `main` triggers `.github/workflows/deploy.yml`, which builds `dist/` and deploys it to Hostinger via verified SFTP.
+> - **Work in progress:** Keep unfinished changes on a feature branch or draft PR until ready to go live. Do not publish partial subsets of `dist/` directly to the server.
+> - **External contributors:** Fork the repository and open a pull request targeting `main`. Do not ask for or use Hostinger credentials/SSH keys.
+> - **SSH/SFTP exception:** Reserve direct local SSH/SFTP strictly for explicit read-only server diagnostics (e.g., checking PHP version or room files) or emergency recovery when the user specifically requests it.
 
-**Manual:** run `npm run build`, then upload the **contents** of `dist/` to the domain’s `public_html` folder. The included `.htaccess` sets the directory index and custom 404; preserve or reconcile existing server configuration instead of overwriting it blindly.
+The output is static (plus PHP endpoints copied from `public/`). Do not upload raw source files or `node_modules` to `public_html`.
 
-**Automatic:** `.github/workflows/deploy.yml` builds and uploads via SFTP when repository variable `HOSTINGER_DEPLOY_ENABLED` is `true`.
+**Automatic (standard):** `.github/workflows/deploy.yml` builds and uploads via SFTP on pushes to `main` (and `workflow_dispatch`) when repository variable `HOSTINGER_DEPLOY_ENABLED` is `true`.
+
+**Manual fallback (emergency only):** run `npm run build`, then upload the **contents** of `dist/` to the domain’s `public_html` folder. The included `.htaccess` sets the directory index and custom 404; preserve or reconcile existing server configuration instead of overwriting it blindly.
 
 Repository secrets:
 - `HOSTINGER_SSH_HOST`: `92.113.28.123`

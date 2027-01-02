@@ -1,0 +1,55 @@
+.entry .clock-fields {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+}
+.clock-fields summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.clock-fields summary::marker {
+  color: var(--gold);
+}
+.entry .clock-fields .preference {
+  margin: 14px 0 5px;
+  font-size: 15px;
+}
+.entry .clock-fields .preference input {
+  padding: 0;
+}
+.clock-fields small {
+  display: block;
+}
+.turn-clock,
+.seat-clock,
+.clock-summary {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.turn-clock {
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 0.78em;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 0 6px;
+  margin-left: 0.3em;
+}
+.turn-clock.urgent {
+  color: #ffac93;
+  background: #f267421a;
+}
+.seat-clock {
+  font-size: 13px;
+  color: var(--muted);
+}
+.active .seat-clock {
+  color: var(--gold);
+}
+.clock-summary {
+  display: block;
+  white-space: normal;
+  color: var(--gold);
+  font-size: 14px;
+  text-align: center;
+  margin-block: 4px;
+}
